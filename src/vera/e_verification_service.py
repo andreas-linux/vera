@@ -27,6 +27,7 @@ Date: October 2026
 """
 
 import sqlite3
+import unicodedata
 import uuid
 import json
 from dataclasses import dataclass, field, asdict
@@ -41,6 +42,21 @@ from .corpus_schema import SCHEMA_VERSION, current_version, migrate
 # =============================================================================
 # Type Definitions
 # =============================================================================
+
+def fold_name(name: Optional[str]) -> str:
+    """
+    Fold a name for matching: full Unicode case folding, and macrons removed.
+
+    Only the macron (U+0304) is removed. Other diacritics are kept, because
+    "é" and "e" can distinguish names; the macron-less spelling of a te reo
+    Māori name is the same name written without its macrons (ruling L-6).
+    """
+    if not name:
+        return ""
+    decomposed = unicodedata.normalize("NFD", name)
+    without_macrons = decomposed.replace("\u0304", "")
+    return unicodedata.normalize("NFC", without_macrons).casefold().strip()
+
 
 class ExistenceStatus(Enum):
     """Possible outcomes of an existence check."""
@@ -402,6 +418,7 @@ class EVerificationService:
             uri = Path(db_path).resolve().as_uri() + "?mode=ro"
             self._conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
             self._conn.row_factory = sqlite3.Row
+            self._conn.create_function("vera_fold", 1, fold_name, deterministic=True)
             version = current_version(self._conn)
             if version != SCHEMA_VERSION:
                 self._conn.close()
@@ -412,6 +429,7 @@ class EVerificationService:
             return
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._conn.create_function("vera_fold", 1, fold_name, deterministic=True)
         self.migrations_applied = migrate(self._conn)
         self._conn.execute("PRAGMA foreign_keys = ON")
         if seed:
@@ -855,6 +873,27 @@ class EVerificationService:
                    JOIN aliases a ON e.entity_id = a.entity_id
                    WHERE a.alias_name = ? COLLATE NOCASE""",
                 (name,),
+            )
+            row = cur.fetchone()
+            if row:
+                return row
+        # SQLite's NOCASE folds ASCII letters only, so "ōtepoti" did not
+        # match "Ōtepoti" (defect UNI). Second pass on a miss: compare
+        # names folded for case in full Unicode and with macrons removed,
+        # so a macron-less spelling finds the macronised entry (ruling L-6).
+        # This pass scans the table; it runs only after the indexed lookups
+        # have missed.
+        key = fold_name(name)
+        cur.execute("SELECT * FROM entities WHERE vera_fold(canonical_name) = ?", (key,))
+        row = cur.fetchone()
+        if row:
+            return row
+        if include_aliases:
+            cur.execute(
+                """SELECT e.* FROM entities e
+                   JOIN aliases a ON e.entity_id = a.entity_id
+                   WHERE vera_fold(a.alias_name) = ?""",
+                (key,),
             )
             return cur.fetchone()
         return None

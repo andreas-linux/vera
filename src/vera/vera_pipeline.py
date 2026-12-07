@@ -91,6 +91,15 @@ class VerifiedResponse:
     # full-claim verification. Multi-entity claim extraction remains
     # the CONTRIBUTING-flagged research problem.
     unchecked_entity_candidates: List[str] = field(default_factory=list)
+    # Entity candidates outside the extracted subjects that WERE looked up
+    # in the E! Corpus (fix for P1-C). For an e-type statement every
+    # surfaced candidate is checked, so unchecked_entity_candidates is then
+    # empty. For an n-type statement nothing is checked unless strict mode
+    # is on, and the candidates stay in unchecked_entity_candidates.
+    checked_entity_candidates: List[str] = field(default_factory=list)
+    # True when the run was made in strict mode (every named entity is
+    # checked whatever the loading).
+    strict: bool = False
     # What kind of evidence stands behind the existence results:
     #   "resolvable": every source carries a locator and can be re-read
     #   "named":      every source is identified by name only
@@ -110,6 +119,8 @@ class VerifiedResponse:
             "characteristic": self.characteristic,
             "subjects": self.subjects,
             "unchecked_entity_candidates": self.unchecked_entity_candidates,
+            "checked_entity_candidates": self.checked_entity_candidates,
+            "strict": self.strict,
             "evidence_basis": self.evidence_basis,
             "named_only_subjects": self.named_only_subjects,
             "existence_results": [r.to_dict() for r in self.existence_results],
@@ -227,7 +238,7 @@ class VERAPipeline:
                                               read_only=read_only)
         self.d_service = DServiceStub()
 
-    def run(self, query: str) -> VerifiedResponse:
+    def run(self, query: str, strict: bool = False) -> VerifiedResponse:
         """
         Execute the full verification pipeline for a natural language query.
 
@@ -240,6 +251,11 @@ class VERAPipeline:
 
         Args:
             query: Natural language statement to verify.
+            strict: Check every named entity even when the statement is
+                n-type. The default follows NTP: an n-type statement
+                presupposes no existence and is not checked. Strict mode is
+                for callers gating generated text, where a conditional or a
+                negated sentence about an invented entity should not pass.
 
         Returns:
             VerifiedResponse with outcome and complete audit trail.
@@ -301,11 +317,11 @@ class VERAPipeline:
             audit.append(AuditStep(
                 step_number=step,
                 layer="FormulaParser",
-                action="Surface unchecked embedded entity candidates",
+                action="Surface embedded entity candidates",
                 input_value=query,
                 output_value=(
-                    f"Candidates NOT verified: {candidates}. Multi-entity claim "
-                    f"extraction is a v0.2 research problem (see CONTRIBUTING)."
+                    f"Names outside the extracted subject(s): {candidates}. They are "
+                    f"looked up below if the statement is e-type or strict mode is on."
                 ),
             ))
 
@@ -327,7 +343,7 @@ class VERAPipeline:
         # ----------------------------------------------------------------
         # Step 3: If n-type, no existence check required
         # ----------------------------------------------------------------
-        if characteristic == Characteristic.N:
+        if characteristic == Characteristic.N and not strict:
             summary = (
                 f"Formula '{parse_result.formula}' is n-type (no existence presupposition). "
                 f"No E! verification required. Statement is logically valid regardless of "
@@ -359,7 +375,15 @@ class VERAPipeline:
         unverified: List[str] = []
         nonexistent: List[str] = []
 
-        for subject in subjects:
+        # Every name the statement carries is looked up, not only the
+        # extracted subject (fix for P1-C and P1-B). A quantified statement
+        # ("All S are P") has class terms as subjects, not entities; those
+        # are never looked up.
+        quantified = parse_result.statement_type.name.startswith(("UNIVERSAL", "PARTICULAR"))
+        targets = ([] if (quantified and characteristic == Characteristic.N) else list(subjects)) + list(candidates)
+        checked_candidates = list(candidates)
+
+        for subject in targets:
             step += 1
             e_result = self.e_service.check_existence(subject, pipeline_run_id=run_id)
             existence_results.append(e_result)
@@ -455,6 +479,22 @@ class VERAPipeline:
                     rule_applied="REF-001: Fail-Safe Refusal",
                 ))
 
+        elif characteristic == Characteristic.N:
+            # Strict mode on an n-type statement: every named entity is
+            # evidenced. The statement still presupposes no existence.
+            outcome = VerificationOutcome.NO_CHECK_REQUIRED
+            summary = (
+                f"Formula '{parse_result.formula}' is n-type (no existence presupposition). "
+                f"Strict mode: every named entity was looked up and is evidenced."
+            )
+            audit.append(AuditStep(
+                step_number=step,
+                layer="VERAPipeline",
+                action="Strict mode check on an n-type statement",
+                input_value=f"Named entities: {targets}",
+                output_value="All evidenced",
+                rule_applied="Strict mode: check every named entity",
+            ))
         else:
             outcome = VerificationOutcome.VERIFIED
             verified_names = [r.canonical_name for r in existence_results if r.canonical_name]
@@ -486,12 +526,12 @@ class VERAPipeline:
                 rule_applied="NTP: E! precedes M (predication follows verified existence)",
             ))
 
-        if candidates:
+        if characteristic == Characteristic.N and outcome is not VerificationOutcome.NO_CHECK_REQUIRED:
+            summary = "STRICT MODE (statement is n-type; blocked because a named entity is not evidenced). " + summary
+        if checked_candidates:
             summary += (
-                f" NOTE: unchecked embedded entity candidate(s) detected and NOT "
-                f"verified: {candidates}. Verification above covers the extracted "
-                f"subject(s) only; multi-entity claim extraction is a v0.2 research "
-                f"problem."
+                f" Names outside the extracted subject(s) were also looked up: "
+                f"{checked_candidates}."
             )
 
         return VerifiedResponse(
@@ -505,7 +545,9 @@ class VERAPipeline:
             summary=summary,
             error_code=error_code,
             processing_time_ms=round(elapsed, 2),
-            unchecked_entity_candidates=candidates,
+            unchecked_entity_candidates=[],
+            checked_entity_candidates=checked_candidates,
+            strict=strict,
             evidence_basis=evidence_basis,
             named_only_subjects=named_only,
         )

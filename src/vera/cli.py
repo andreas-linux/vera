@@ -106,7 +106,7 @@ def cmd_check(args) -> int:
                             read_only=args.read_only)
     try:
         text = " ".join(args.statement)
-        r = pipeline.run(text)
+        r = pipeline.run(text, strict=getattr(args, "strict", False))
         if r.outcome in _ALLOWED:
             code = EXIT_ALLOWED
         elif r.outcome in _BLOCKED:
@@ -379,6 +379,8 @@ def build_parser() -> argparse.ArgumentParser:
     c = sub.add_parser("check", parents=[common], help="verify a statement")
     c.add_argument("statement", nargs="+")
     c.add_argument("--audit", action="store_true", help="include the full audit trail")
+    c.add_argument("--strict", action="store_true",
+                   help="check every named entity, even in a statement that presupposes no existence")
     c.add_argument("--require-resolvable", action="store_true",
                    help="block a VERIFIED result unless every source can be re-read "
                         "(named-only evidence exits 1)")

@@ -36,3 +36,12 @@ def test_example_script_runs(capsys):
                    run_name="__main__")
     out = capsys.readouterr().out
     assert out.count("ALLOWED") == 3 and out.count("BLOCKED") == 2
+
+
+def test_embedded_parser_suite(capsys):
+    """The parser carries its own 15-case suite; it was never run in CI."""
+    from vera import formula_parser
+    passed, failed = formula_parser.run_parser_tests()
+    capsys.readouterr()
+    assert failed == 0
+    assert passed >= 15
