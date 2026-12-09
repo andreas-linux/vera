@@ -134,6 +134,15 @@ _AUXILIARIES = {
     "will", "would", "can", "could", "may", "might", "must", "shall", "should",
 }
 
+# Adverbs that open a sentence. A closed list: "Italy" and "Kelly" also end
+# in -ly, so the ending alone cannot decide.
+_ADVERB_OPENERS = (
+    "briefly", "historically", "recently", "originally", "formerly", "currently",
+    "previously", "initially", "finally", "generally", "certainly", "clearly",
+    "notably", "reportedly", "apparently", "usually", "typically", "officially",
+    "subsequently", "eventually", "similarly", "additionally", "traditionally",
+)
+
 # Pattern rules ordered by specificity (most specific first)
 PATTERN_RULES = [
     # Existence claims
@@ -182,6 +191,45 @@ PATTERN_RULES = [
         priority=85
     ),
     
+    # "X was never P": denial of a property of one subject, so inner
+    # negation exactly as "X was not P" (ruling L-13). The generic
+    # "Swans are never blue" stays with the universal rule above.
+    PatternRule(
+        r"^(?:the\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*?)\s+(?:is|was|were|has|had|did|does)\s+never\s+(?:been\s+)?(?:a\s+|an\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*)$",
+        StatementType.SINGULAR_NEGATIVE,
+        "extract_singular_negative",
+        priority=86
+    ),
+    # Quantified statements with a verb other than the copula ("Every
+    # archive contains ...", "No cities appear ...", "Some streams reach
+    # ..."). The class is the first word; the loading does not depend on
+    # where the class ends.
+    PatternRule(
+        r"^(?:every|each|all)\s+(\w+)\s+(.+)$",
+        StatementType.UNIVERSAL_AFFIRMATIVE,
+        "extract_quantified_generic",
+        priority=79
+    ),
+    PatternRule(
+        r"^no\s+(\w+)\s+(.+)$",
+        StatementType.UNIVERSAL_NEGATIVE,
+        "extract_quantified_generic",
+        priority=79
+    ),
+    PatternRule(
+        r"^some\s+(\w+)\s+(.+)$",
+        StatementType.PARTICULAR_AFFIRMATIVE,
+        "extract_quantified_generic",
+        priority=79
+    ),
+    # "Although A, B": both clauses are asserted.
+    PatternRule(
+        r"^(?:although|though|while|whereas)\s+(.+?),\s+(.+)$",
+        StatementType.CONJUNCTION,
+        "extract_conjunction",
+        priority=71
+    ),
+
     # Particular statements - NEGATIVE must be checked BEFORE AFFIRMATIVE
     PatternRule(
         r"^some\s+(\w+(?:\s+\w+)*)\s+(?:are|is)\s+not\s+(\w+(?:\s+\w+)*)$",
@@ -234,7 +282,7 @@ PATTERN_RULES = [
         r"^it\s+is\s+(?:not\s+the\s+case|not\s+true|false)\s+that\s+(.+)$",
         StatementType.SINGULAR_NEGATIVE,
         "extract_outer_negation",
-        priority=74
+        priority=102
     ),
     # Biconditional (defect CL)
     PatternRule(
@@ -427,6 +475,22 @@ class FormulaParser:
                 result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
                 return result
         
+        cased_text = re.sub(r'[.!]+$', '', re.sub(r'\s+', ' ', original.strip()))
+        reduction = self._reduce_uncommaed(cased_text)
+        if reduction:
+            main_clause, kind = reduction
+            result = self.parse(main_clause)
+            if result.status != ParseStatus.FAILED:
+                result.original_text = original
+                result.confidence = round(result.confidence * 0.9, 4)
+                result.warnings.append(
+                    f"{kind.capitalize()} removed to parse the main clause "
+                    f"'{main_clause}'; its content was NOT parsed or verified."
+                )
+                result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
+                result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
+                return result
+
         # Try each pattern
         result = self._match_patterns(normalized, original)
         
@@ -495,6 +559,64 @@ class FormulaParser:
         return result
     
     _NONEXISTENCE_PREDICATES = {"real", "existent", "actual", "exist", "in existence"}
+    # Words that show a captured "subject" is really a clause.
+    _CLAUSE_WORDS = re.compile(r"\b(?:if|then|that|exists?|either|whenever|not)\b")
+
+    def _no_match(self, original: str) -> 'ParseResult':
+        """A result that tells _match_patterns to try the next rule."""
+        return ParseResult(status=ParseStatus.FAILED, formula=None,
+                           statement_type=StatementType.UNKNOWN, original_text=original,
+                           subjects=[], predicates=[], confidence=0.0)
+
+    def extract_quantified_generic(self, match: re.Match, original: str,
+                                   stmt_type: StatementType) -> 'ParseResult':
+        """'Every S verbs ...', 'No S verb ...', 'Some S verb ...'."""
+        if self._g(match, 1)[:1].isupper():
+            # "All Blacks ...": a name, not a quantifier.
+            return self._no_match(original)
+        subject_class = self._to_predicate_name(match.group(1))
+        predicate = self._to_predicate_name(match.group(2))
+        var = self._fresh_var()
+        if stmt_type == StatementType.PARTICULAR_AFFIRMATIVE:
+            formula: Formula = Existential(var, Conjunction(
+                Predicate(subject_class, [var]), Predicate(predicate, [var])))
+        elif stmt_type == StatementType.UNIVERSAL_NEGATIVE:
+            formula = Universal(var, Implication(
+                Predicate(subject_class, [var]), Negation(Predicate(predicate, [var]))))
+        else:
+            formula = Universal(var, Implication(
+                Predicate(subject_class, [var]), Predicate(predicate, [var])))
+        return ParseResult(status=ParseStatus.SUCCESS, formula=formula, statement_type=stmt_type,
+                           original_text=original, subjects=[subject_class],
+                           predicates=[subject_class, predicate], confidence=0.8)
+
+    # --- Clauses and openers written without commas (Block 3c) -----------
+    _NAME = r"((?:The\s+)?[A-Z0-9]\S*(?:\s+(?:of|the|for|de|van|von|zu|o|and)\b|\s+[A-Z0-9]\S*)*)"
+    _AUX = r"(?:is|was|are|were|has|had)"
+    _UNCOMMAED = [
+        (re.compile(r"^Having\s+been\s+\w+\s+(.+)$"), "{0}", "leading participle"),
+        (re.compile(r"^(?:" + "|".join(_ADVERB_OPENERS) + r")\s+([A-Z].+)$", re.IGNORECASE), "{0}", "leading adverb"),
+        (re.compile(r"^(?:In|By|During|After|Before|Since)\s+\d{4}\s+(.+)$"), "{0}", "leading date"),
+        (re.compile(r"^Although\s+(.+?)\s+" + _AUX + r"\s+\S+(?:\s+\S+)?\s+(?:it|he|she|they)\s+(.+)$"),
+         "{0} {1}", "concessive clause"),
+        (re.compile(r"^" + _NAME + r"\s+(?:which|who|whom|whose|that|although|though|while|being|an?)\s+.+\s+(" + _AUX + r"\b.*)$"),
+         "{0} {1}", "interpolated clause"),
+    ]
+
+    def _reduce_uncommaed(self, cased: str) -> Optional[Tuple[str, str]]:
+        """
+        Reduce a sentence whose subordinate clause or opener carries no
+        comma ("Aspirin which is listed in the index is also discussed").
+        Works on the text with its capitals, because the leading name is
+        recognised by them. Returns (main clause, kind) or None.
+        """
+        if "," in cased:
+            return None
+        for rx, template, kind in self._UNCOMMAED:
+            m = rx.match(cased)
+            if m:
+                return template.format(*m.groups()), kind
+        return None
 
     _cased_current: Optional[str] = None
 
@@ -571,7 +693,7 @@ class FormulaParser:
         if not isinstance(formula, Predicate) or len(result.subjects) != 1:
             return
         subject = result.subjects[0]
-        m = re.match(r"^(.+?)['’]s\s+\S+(?:\s+\S+)?$", subject)
+        m = re.match(r"^(.+?)['’]s(?:\s+\S+(?:\s+\S+)?)?$", subject)
         if m:
             owner = self._to_subject_name(m.group(1))
             result.formula = Predicate(formula.name, [owner])
@@ -622,7 +744,8 @@ class FormulaParser:
         "after", "before", "when", "where", "because", "indeed", "moreover",
         "today", "now", "thus", "hence", "still", "yet", "certainly", "clearly",
         "historically", "in", "on", "at", "by", "for", "from", "with", "as",
-    }
+        "having", "being",
+    } | set(_ADVERB_OPENERS)
 
     def _name_runs(self, original: str) -> List[str]:
         """
@@ -741,7 +864,21 @@ class FormulaParser:
     def extract_existence(self, match: re.Match, original: str, 
                          stmt_type: StatementType) -> ParseResult:
         """Extract existence claim: 'X exists', 'Does X exist?'"""
-        subject = self._to_subject_name(match.group(1))
+        raw = match.group(1)
+        if self._CLAUSE_WORDS.search(raw):
+            # "A exists if and only if B exists": the text before "exists"
+            # is a clause, not a name. Leave it to the connective rules.
+            return self._no_match(original)
+        if re.match(r"^there\s", match.group(0)):
+            # "There is a place called X in the catalogue": the name ends
+            # where a lower-case locative phrase begins.
+            cased = self._g(match, 1)
+            cut = re.match(r"^(.*?[A-Z0-9]\S*)\s+(?:in|on|at|within|among|inside)\s+(?:the\s+)?[a-z].*$", cased)
+            if cut:
+                raw = cut.group(1)
+            else:
+                raw = re.sub(r"\s+(?:in|on|at|within|among|inside)\s+the\s+.*$", "", raw)
+        subject = self._to_subject_name(raw.lower())
         
         # E!(subject) - existence predicate
         formula = Predicate("E!", [subject])
@@ -889,6 +1026,8 @@ class FormulaParser:
         does. Sentence-level negation, 'it is not the case that P', is the
         outer negation and is handled by extract_outer_negation.
         """
+        if self._CLAUSE_WORDS.search(match.group(1)):
+            return self._no_match(original)
         subject = self._to_subject_name(match.group(1))
         predicate = self._to_predicate_name(match.group(2))
 
