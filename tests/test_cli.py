@@ -184,7 +184,8 @@ def test_read_only_check_writes_nothing(tmp_path, capsys):
 
 def test_unwritable_corpus_is_not_evaluated_not_a_traceback(tmp_path, capsys):
     import os
-    if os.geteuid() == 0:
+    # os.geteuid does not exist on Windows; there is no root there.
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
         pytest.skip("root can write a read-only file")
     db = tmp_path / "c.db"
     main(["--db", str(db), "corpus", "init"])

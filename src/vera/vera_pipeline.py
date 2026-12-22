@@ -213,6 +213,63 @@ def _evidence_basis(results: List[ExistenceResult]) -> tuple:
     return "mixed", named_only
 
 
+# Lower-case words that never continue a sentence-case name: function words,
+# auxiliaries and negations.
+_NOT_NAME_WORDS = {
+    "a", "an", "the", "and", "or", "but", "nor", "of", "in", "on", "at", "by", "for",
+    "from", "with", "as", "to", "into", "onto", "over", "under", "about", "than",
+    "is", "are", "was", "were", "be", "been", "being", "has", "have", "had", "does",
+    "do", "did", "will", "would", "can", "could", "may", "might", "must", "shall",
+    "should", "not", "never", "no", "which", "who", "whom", "whose", "that", "this",
+    "these", "those", "it", "its", "if", "then", "also", "both", "either", "neither",
+}
+_MAX_NAME_EXTENSION = 2
+
+
+def _sentence_case_extensions(name: str, text: str) -> List[str]:
+    """
+    Longer readings of ``name`` as a sentence-case name in ``text``.
+
+    'Blue whale appear in the section' gives the subject 'blue' when no
+    auxiliary shows where the subject ends. If the occurrence of the name in
+    the text starts with a capital and is followed directly (no punctuation
+    between) by lower-case words, return the name extended by one word, then
+    by two. Function words, auxiliaries and negations end the extension.
+    Shortest first, so the first corpus hit is the smallest name that fits.
+    """
+    words = name.split()
+    if not words:
+        return []
+    tokens = text.split()
+    lowered = [t.strip("\"'“”‘’()[]{}.,;:!?").casefold() for t in tokens]
+    target = [w.casefold() for w in words]
+    out: List[str] = []
+    for i in range(len(tokens) - len(words) + 1):
+        if lowered[i:i + len(words)] != target:
+            continue
+        first = tokens[i].lstrip("\"'“”‘’([{")
+        if not first[:1].isupper():
+            continue
+        last = tokens[i + len(words) - 1]
+        if last[-1:] in ",;:.!?)\"'”’":
+            continue
+        extra: List[str] = []
+        for tok in tokens[i + len(words):i + len(words) + _MAX_NAME_EXTENSION]:
+            word = tok.rstrip(",;:.!?)\"'”’")
+            core = word.replace("-", "").replace("'", "").replace("’", "")
+            if not core or not core.isalpha() or not word.islower() or word in _NOT_NAME_WORDS:
+                break
+            extra.append(word)
+            candidate = " ".join(words + extra)
+            if candidate not in out:
+                out.append(candidate)
+            if word != tok:      # punctuation after this word ends the name
+                break
+        if out:
+            break
+    return out
+
+
 class VERAPipeline:
     """
     The full V.E.R.A. triple-layer verification pipeline.
@@ -383,9 +440,30 @@ class VERAPipeline:
         targets = ([] if (quantified and characteristic == Characteristic.N) else list(subjects)) + list(candidates)
         checked_candidates = list(candidates)
 
+        subjects = list(subjects)
         for subject in targets:
             step += 1
             e_result = self.e_service.check_existence(subject, pipeline_run_id=run_id)
+            if e_result.existence_status == ExistenceStatus.UNKNOWN:
+                # A sentence-case name ("Blue whale appear ...") is cut at its
+                # first lower-case word when no auxiliary marks where the
+                # subject ends. Try the name with the lower-case words that
+                # follow it in the text; take the first that the corpus knows.
+                for longer in _sentence_case_extensions(subject, query):
+                    alt = self.e_service.check_existence(longer, pipeline_run_id=run_id)
+                    if alt.existence_status != ExistenceStatus.UNKNOWN:
+                        audit.append(AuditStep(
+                            step_number=step,
+                            layer="EVerificationService (Layer 2)",
+                            action=f"Extend '{subject}' to the sentence-case name '{longer}'",
+                            input_value=subject,
+                            output_value=f"'{subject}' is UNKNOWN; '{longer}' is {alt.existence_status.value}",
+                            rule_applied="IF-002 E! Corpus lookup",
+                        ))
+                        subjects = [longer if s == subject else s for s in subjects]
+                        checked_candidates = [longer if c == subject else c for c in checked_candidates]
+                        subject, e_result = longer, alt
+                        break
             existence_results.append(e_result)
 
             audit.append(AuditStep(

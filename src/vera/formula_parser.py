@@ -1105,12 +1105,42 @@ class FormulaParser:
             warnings=warnings
         )
     
+    # Past participles for the compound-predicate test below: regular -ed/-en
+    # forms plus a closed list of common irregular ones.
+    _PARTICIPLE = (r"(?:\w+(?:ed|en)|built|made|held|kept|sold|taught|brought|bought|put|set|"
+                   r"read|led|won|shown|seen|known|found|given|taken|done|begun|drawn|grown|"
+                   r"thrown|flown|sung|hung|laid|paid|said|told|left|lost|met|sent|spent|struck|"
+                   r"stood|understood|upheld|withdrawn|worn|wound|written)")
+    _PASSIVE_IN_LEFT = re.compile(
+        r"\b(?:is|are|was|were|been|being|has|have|had)\s+(?:\w+ly\s+)?" + _PARTICIPLE + r"\b")
+    _SUBJECTLESS_RIGHT = re.compile(
+        r"^(?:(?:\w+ly|then|later|also|since|soon|again)\s+)?" + _PARTICIPLE + r"\b")
+
+    def _is_compound_predicate(self, left_text: str, right_text: str) -> bool:
+        """
+        'X was drafted and subsequently archived' (Block 3c): the 'and'
+        joins two participles of one passive or perfect clause, not two
+        clauses. The right side has no subject of its own: it opens, after
+        at most one adverb, with a lower-case participle. Splitting there
+        made the adverb a subject ('subsequently').
+        """
+        # Without the original capitals a name ("Steven") cannot be told
+        # from a participle, so the test is not applied.
+        return bool(self._cased_current is not None
+                    and right_text[:1].islower()
+                    and self._SUBJECTLESS_RIGHT.match(right_text)
+                    and self._PASSIVE_IN_LEFT.search(left_text))
+
     def extract_conjunction(self, match: re.Match, original: str,
                             stmt_type: StatementType) -> ParseResult:
         """Extract: 'P and Q' → P ∧ Q"""
         left_text = self._g(match, 1).strip()
         right_text = self._g(match, 2).strip()
-        
+        if self._is_compound_predicate(left_text, right_text):
+            # One clause with a coordinated predicate: let the singular
+            # patterns or an edge reduction take the whole sentence.
+            return self._no_match(original)
+
         left_result = self.parse(left_text)
         right_result = self.parse(right_text)
         

@@ -93,3 +93,78 @@ def test_although_with_comma_asserts_both():
 def test_possessive_without_copula():
     r, _ = run("Isaac Newton's portrait hangs in the main hall.")
     assert r.subjects == ["isaac newton"]
+
+
+# --- Compound passive predicate: "X was drafted and subsequently archived" ---
+
+@pytest.mark.parametrize("text,subject", [
+    ("In 1840, the Treaty of Waitangi was drafted and subsequently archived.", "treaty of waitangi"),
+    ("Certainly, the Rosetta Stone was found and later shown in the hall.", "rosetta stone"),
+    ("Wellington, as noted, was surveyed in 1840 and then mapped.", "wellington"),
+    ("Aspirin has been tested and approved.", "aspirin"),
+])
+def test_compound_passive_predicate_is_one_clause(text, subject):
+    r, c = run(text)
+    assert c == "e" and r.subjects == [subject]
+
+
+def test_two_passive_clauses_still_split():
+    # Must NOT change: the right side has its own subject, so 'and' joins clauses.
+    r, c = run("In 1840, Wellington was surveyed and Dunedin was mapped.")
+    assert c == "e" and {"wellington", "dunedin"} <= set(r.subjects)
+
+
+def test_capitalised_word_after_and_is_not_a_participle():
+    # Must NOT change: "Steven" ends in -en but is a name.
+    r, _ = run("Certainly, Aspirin was tested and Steven approved it.")
+    assert "steven" in set(r.subjects) | {c.lower() for c in r.entity_candidates}
+
+
+# --- Sentence-case name before an ordinary verb: "Blue whale appear ..." -----
+
+from vera.vera_pipeline import VERAPipeline, VerificationOutcome, _sentence_case_extensions
+from vera.e_verification_service import EntityType, ExistenceStatus
+
+
+@pytest.fixture
+def species_pipeline():
+    p = VERAPipeline(seed=False)
+    add = p.e_service.add_entity
+    add("Blue whale", EntityType.BIOLOGICAL, ExistenceStatus.EXISTS, "TEST", "https://example.org/blue-whale")
+    add("Kākāpō", EntityType.BIOLOGICAL, ExistenceStatus.EXISTS, "TEST", "https://example.org/kakapo")
+    add("Giant moa", EntityType.BIOLOGICAL, ExistenceStatus.NOT_EXISTS, "TEST", "https://example.org/moa")
+    yield p
+    p.close()
+
+
+@pytest.mark.parametrize("text", [
+    "Kākāpō and Blue whale appear in the biological section.",
+    "Blue whale appears in the biological section.",
+    "Blue whale features beside Kākāpō in the appendix.",
+])
+def test_sentence_case_name_is_extended(species_pipeline, text):
+    r = species_pipeline.run(text)
+    assert r.outcome is VerificationOutcome.VERIFIED
+    assert "blue whale" in [s.lower() for s in r.subjects + r.checked_entity_candidates]
+
+
+def test_sentence_case_extension_finds_non_existent_name(species_pipeline):
+    r = species_pipeline.run("Giant moa appears in the biological section.")
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+def test_unknown_sentence_case_name_still_blocks(species_pipeline):
+    # Must NOT change: no extension is in the corpus, so the refusal stands.
+    r = species_pipeline.run("Zzyvax whale appears in the biological section.")
+    assert r.outcome is VerificationOutcome.REFUSAL
+
+
+def test_extension_rules():
+    assert _sentence_case_extensions("blue", "Kākāpō and Blue whale appear here.") == ["blue whale", "blue whale appear"]
+    # lower-case occurrence is not a name
+    assert _sentence_case_extensions("blue", "the blue whale appears") == []
+    # punctuation after the name ends it
+    assert _sentence_case_extensions("blue", "Blue, whale appears") == []
+    # function words end the extension
+    assert _sentence_case_extensions("blue", "Blue is listed") == []
+    assert _sentence_case_extensions("blue", "Blue whale, it appears") == ["blue whale"]
