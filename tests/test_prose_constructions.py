@@ -1351,10 +1351,12 @@ def test_as_without_reporting_verb_unchanged():
     assert "Reports" not in r.predicates
 
 
-def test_trailing_as_confirms_not_rewritten():
-    # Not named by L-39; queued (L39-Q1), so it is left as it was.
-    r = FormulaParser().parse("Zeus does not exist, as the Millbrook Standards Panel confirms.")
-    assert "Reports" not in r.predicates
+def test_trailing_as_confirms_is_reported():
+    # Was "not rewritten" while L39-Q1 was open; L-45 (V-116) now rules the
+    # trailing form reported speech as L-39 and L-26: source and subject checked.
+    r, c = run("Zeus does not exist, as the Millbrook Standards Panel confirms.")
+    assert "Reports" in r.predicates and c == "e"
+    assert set(r.subjects) == {"millbrook standards panel", "zeus"}
 
 
 def test_said_by_pipeline(c008_pipeline):
@@ -1498,3 +1500,80 @@ def test_not_a_real_n_pipeline(c008_pipeline, strict, outcome):
 def test_there_is_no_named_pipeline(c008_pipeline, strict, outcome):
     r = c008_pipeline.run("There is no Narnia on any map held by the Royal Society.", strict=strict)
     assert r.outcome.name == outcome
+
+
+# L-45 (V-116): trailing "A, as X confirms / makes clear / reports" is reported
+# speech as L-39 and L-26; source and subject both checked.
+@pytest.mark.parametrize("text,subjects", [
+    ("Narnia is not real, as the Royal Society makes clear.", {"royal society", "narnia"}),
+    ("Isaac Newton is a physicist, as the Royal Society reports.", {"royal society", "isaac newton"}),
+    ("Marie Curie was a chemist, as the Westmere Audit Office confirmed.",
+     {"westmere audit office", "marie curie"}),
+])
+def test_trailing_as_reported_l45(text, subjects):
+    r, c = run(text)
+    assert c == "e" and "Reports" in r.predicates and set(r.subjects) == subjects
+
+
+@pytest.mark.parametrize("text", [
+    "Narnia is not real, as far as anyone knows.",            # no reporting verb at the end
+    "Wellington is a city, as Wellington grew.",              # "grew" is not a reporting verb
+    "Wellington is a city, as the Royal Society says it is.",  # verb not at the end
+])
+def test_trailing_as_other_shapes_unchanged(text):
+    # Must NOT change: not the L-45 form, so not rewritten as reported speech.
+    r = FormulaParser().parse(text)
+    assert "Reports" not in r.predicates
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_trailing_as_reported_pipeline(c008_pipeline, strict):
+    # C010 P170's form: the denial is reported, so it is loaded through the
+    # source and the subject is checked; it no longer passes unchecked.
+    r = c008_pipeline.run("Narnia is not real, as the Royal Society makes clear.", strict=strict)
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+# V-116, V-088: names in a clause removed to reach an n-type main clause are
+# still looked up ("Hogwarts does not exist, but Gandalf is a wizard" was
+# NO_CHECK_REQUIRED with Gandalf unchecked).
+@pytest.mark.parametrize("text,names", [
+    ("Hogwarts does not exist, but Gandalf is a wizard.", ["Gandalf"]),
+    ("Narnia is not real, although the Royal Society has a map of it.", ["Royal Society"]),
+    ("Hogwarts does not exist, though Wellington has a school.", ["Wellington"]),
+])
+def test_removed_clause_names_recorded(text, names):
+    r, c = run(text)
+    assert c == "n" and r.removed_clause_names == names
+
+
+@pytest.mark.parametrize("text,outcome", [
+    ("Hogwarts does not exist, but Gandalf is a wizard.", "NOT_EXISTS"),
+    ("Hogwarts does not exist, but Ostermark Harbour is a port.", "REFUSAL"),
+    ("Narnia is not real, although the Royal Society has a map of it.", "NO_CHECK_REQUIRED"),
+])
+def test_removed_clause_names_checked_default(c008_pipeline, text, outcome):
+    r = c008_pipeline.run(text)
+    assert r.characteristic == "n" and r.outcome.name == outcome
+    assert r.unchecked_entity_candidates == []
+
+
+@pytest.mark.parametrize("text", [
+    # Conditional opener: the comma ends the antecedent; the consequent of an
+    # n-type conditional presupposes nothing (R6).
+    "Whenever Gandalf visits Wellington, the Ostermark Bureau sends an observer.",
+    # Restrictor of an L-22 universal: antecedent of an n-type quantified conditional.
+    "Nobody who works at the Ostermark Bureau has met Gandalf.",
+    # Removed clause naming nothing.
+    "Hogwarts does not exist, despite the popularity of the novels.",
+])
+def test_removed_clause_names_must_not_change(c008_pipeline, text):
+    r, _ = run(text)
+    assert r.removed_clause_names == []
+    assert c008_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+
+
+def test_removed_clause_e_type_unchanged(c008_pipeline):
+    # Must NOT change: an e-type main clause already looks up every name.
+    r = c008_pipeline.run("Isaac Newton is a physicist, but Gandalf is a wizard.")
+    assert r.characteristic == "e" and r.outcome is VerificationOutcome.NOT_EXISTS

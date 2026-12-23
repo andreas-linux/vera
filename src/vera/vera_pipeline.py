@@ -455,12 +455,67 @@ class VERAPipeline:
         # ----------------------------------------------------------------
         # Step 3: If n-type, no existence check required
         # ----------------------------------------------------------------
+        # Names in text the parser removed to reach the main clause (V-116,
+        # V-088): their content is not parsed, so an n-type main clause must
+        # not leave them unchecked. They are looked up here; the main
+        # clause's own subjects are not (an existence denial stays n).
+        removed_names = [n for n in getattr(parse_result, "removed_clause_names", [])
+                         if n.lower() not in subjects_lc]
+        if characteristic == Characteristic.N and not strict and removed_names:
+            step += 1
+            removed_results: List[ExistenceResult] = []
+            for name in removed_names:
+                removed_results.append(self.e_service.check_existence(name, pipeline_run_id=run_id))
+            missing = [r.entity_name.strip() for r in removed_results
+                       if r.existence_status == ExistenceStatus.UNKNOWN]
+            denied = [r.entity_name.strip() for r in removed_results
+                      if r.existence_status == ExistenceStatus.NOT_EXISTS]
+            audit.append(AuditStep(
+                step_number=step,
+                layer="EVerificationService (Layer 2)",
+                action="Check names of the removed clause (n-type main clause, V-116)",
+                input_value=f"Names: {removed_names}",
+                output_value=", ".join(f"{r.entity_name}: {r.existence_status.value}" for r in removed_results),
+                rule_applied="IF-002 E! Corpus lookup; removed content is never silently accepted",
+            ))
+            if denied or missing:
+                elapsed = (datetime.now(timezone.utc) - start).total_seconds() * 1000
+                outcome = VerificationOutcome.NOT_EXISTS if denied else VerificationOutcome.REFUSAL
+                summary = (
+                    f"Formula '{parse_result.formula}' is n-type, but the clause removed to parse it "
+                    f"names {removed_names}, which was not parsed. "
+                    + (f"{denied} are confirmed NOT to exist in the E! Corpus." if denied else
+                       f"FAIL-SAFE REFUSAL (REF-001): {missing} could not be verified in the E! Corpus.")
+                )
+                return VerifiedResponse(
+                    run_id=run_id,
+                    query=query,
+                    outcome=outcome,
+                    characteristic=characteristic.value,
+                    subjects=subjects,
+                    existence_results=removed_results,
+                    audit_trail=audit,
+                    summary=summary,
+                    error_code=None,
+                    processing_time_ms=round(elapsed, 2),
+                    unchecked_entity_candidates=[c for c in candidates if c not in removed_names],
+                    checked_entity_candidates=removed_names,
+                    strict=strict,
+                    subject_guessed=parse_result.subject_guessed,
+                )
+            candidates = [c for c in candidates if c not in removed_names]
+        else:
+            removed_names, removed_results = [], []
+
         if characteristic == Characteristic.N and not strict:
             summary = (
                 f"Formula '{parse_result.formula}' is n-type (no existence presupposition). "
                 f"No E! verification required. Statement is logically valid regardless of "
                 f"whether subjects exist."
             )
+            if removed_names:
+                summary += (f" Names of the clause removed to parse it were looked up and are "
+                            f"evidenced: {removed_names}.")
             if candidates:
                 summary += (
                     f" NOTE: embedded entity candidate(s) detected and NOT verified: "
@@ -473,11 +528,12 @@ class VERAPipeline:
                 outcome=VerificationOutcome.NO_CHECK_REQUIRED,
                 characteristic=characteristic.value,
                 subjects=subjects,
-                existence_results=[],
+                existence_results=removed_results,
                 audit_trail=audit,
                 summary=summary,
                 processing_time_ms=round(elapsed, 2),
                 unchecked_entity_candidates=candidates,
+                checked_entity_candidates=removed_names,
                 subject_guessed=parse_result.subject_guessed,
             )
 

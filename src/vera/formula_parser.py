@@ -98,6 +98,14 @@ class ParseResult:
     # matched), on the whole sentence or on a reduced main clause (V-081).
     # Marks the result only; it changes no outcome.
     subject_guessed: bool = False
+    # Names that stood in text the parser removed to reach the main clause
+    # (a trailing or inserted comma clause, a clause without commas, a
+    # bracketed aside). Their content is not parsed, so they must still be
+    # looked up: the pipeline checks them even when the main clause is
+    # n-type (V-116, V-088; C010 P170). Not set for the consequent of a
+    # conditional opener ("Whenever A, B"): a conditional is n (R6) and
+    # presupposes nothing of its consequent.
+    removed_clause_names: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -111,7 +119,8 @@ class ParseResult:
             "warnings": self.warnings,
             "entity_candidates": self.entity_candidates,
             "descriptive_subjects": self.descriptive_subjects,
-            "subject_guessed": self.subject_guessed
+            "subject_guessed": self.subject_guessed,
+            "removed_clause_names": self.removed_clause_names,
         }
 
 
@@ -681,8 +690,9 @@ class FormulaParser:
                 )
                 result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
                 result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
+                self._note_removed_names(result, original, re.sub(r"\s*\([^()]*\)", "", original))
                 return result
-        
+
         cased_text = re.sub(r'[.!]+$', '', re.sub(r'\s+', ' ', original.strip()))
 
         # "X is not real either", "Y did not visit Z either": the additive
@@ -749,6 +759,7 @@ class FormulaParser:
                 )
                 result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
                 result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
+                self._note_removed_names(result, original, main_clause)
                 return result
 
         # Try each pattern
@@ -790,6 +801,9 @@ class FormulaParser:
                         f"(multi-clause claim extraction is a v0.2 research problem)."
                     )
                     result = reduced_result
+                    self._note_removed_names(
+                        result, original,
+                        reduced_cased if reduced_cased is not None else original.split(",", 1)[0])
         
         # Still nothing: a short leading adverbial ("certainly, ...",
         # "in 1897, ...") or a trailing comma clause ("..., as sources
@@ -815,6 +829,8 @@ class FormulaParser:
                         f"its content was NOT parsed or verified."
                     )
                     result = reduced_result
+                    if what != "leading adverbial":
+                        self._note_removed_names(result, original, main_original)
                     break
 
         # Still nothing: fall back to token guessing
@@ -918,6 +934,11 @@ class FormulaParser:
         r"recorded|observes|observed|explains|explained|argues|argued|writes|wrote|claims|claimed|"
         r"mentions|mentioned|remarks|remarked|acknowledges|acknowledged|points\s+out|pointed\s+out)")
     _AS_FRONTED = re.compile(r"^as\s+([^,]+?)\s+" + _AS_REPORT_VERBS + r",\s+(.+)$", re.IGNORECASE)
+    # L-45: "A, as X confirms", "A, as X makes clear", "A, as X reports". The
+    # main clause A holds no comma, so the trailing clause is the whole rest.
+    _AS_TRAILING = re.compile(
+        r"^(?!as\b)([^,]+),\s+as\s+([^,]+?)\s+(?:" + _AS_REPORT_VERBS[3:-1]
+        + r"|makes\s+clear|made\s+clear|makes\s+plain|made\s+plain)$", re.IGNORECASE)
     _SAID_BY = re.compile(
         r"^(.+?)\s+(is|are|was|were)\s+said\s+by\s+([^,]+?)\s+to\s+(have|be|\w+)\b\s*([^,]*)$",
         re.IGNORECASE)
@@ -942,8 +963,12 @@ class FormulaParser:
         m = self._AS_FRONTED.match(cased)
         if m and self._as_source_ok(m.group(1)):
             return f"According to {m.group(1).strip()}, {m.group(2).strip()}"
-        # The trailing form "A, as X confirms" is not named by L-39 and is left
-        # alone (RULINGS_QUEUE.md, L39-Q1).
+        # The trailing form "A, as X confirms / makes clear / reports" (ruling
+        # L-45, V-116): reported speech as L-39 and L-26, so it is rewritten
+        # the same way and both X and A are checked.
+        m = self._AS_TRAILING.match(cased)
+        if m and self._as_source_ok(m.group(2)):
+            return f"According to {m.group(2).strip()}, {m.group(1).strip()}"
         m = self._SAID_BY.match(cased)
         if m and self._as_source_ok(m.group(3)):
             subject, aux, source, verb, rest = (g.strip() for g in m.groups())
@@ -1077,6 +1102,33 @@ class FormulaParser:
         m = self._TRAILING_CLAUSE.match(normalized)
         if m:
             yield m.group(1), m.group(2), "trailing clause"
+
+    # A sentence opened by a conditional or temporal-conditional connective:
+    # the comma ends the antecedent, and what follows is the consequent of a
+    # conditional, n by R6, not a removed aside. A sentence opened by a
+    # universal or negative quantifier ("Nobody who works at X ...", L-22;
+    # "All S who ...", L-8): the removed relative clause is the restrictor, the
+    # antecedent of an n-type quantified conditional, likewise not an aside.
+    _CONDITIONAL_OPENER = re.compile(
+        r"^(?:whenever|if|when|unless|provided|providing|once|every\s+time|as\s+long\s+as"
+        r"|nobody|no\s+one|no-one|none|no|every|everyone|everybody|all|any|anyone|anybody)\b", re.IGNORECASE)
+
+    def _note_removed_names(self, result: 'ParseResult', original: str, kept: str) -> None:
+        """
+        Record on the result the names that stood only in text removed to
+        reach the main clause (V-116, V-088). Before this, "Hogwarts does not
+        exist, but Gandalf is a wizard" and "Ankh-Morpork is not real, as the
+        Thornbury Site Register makes clear" (C010 P170) were read as a bare
+        n-type denial and the removed names were never looked up. Names are
+        the candidates of the whole sentence that do not occur in the kept
+        main clause. Nothing is recorded for a conditional opener (R6).
+        """
+        if self._CONDITIONAL_OPENER.match(original.strip()):
+            return
+        kept_lc = {c.lower() for c in self._name_runs(kept)}
+        for name in self._detect_entity_candidates(original, result.subjects):
+            if name.lower() not in kept_lc and name not in result.removed_clause_names:
+                result.removed_clause_names.append(name)
 
     # Single words that open a sentence as an adverbial without ending in -ly.
     _ADVERBIAL_OPENERS = {"indeed", "however", "moreover", "today", "now", "then", "thus", "hence", "still", "yet"}
