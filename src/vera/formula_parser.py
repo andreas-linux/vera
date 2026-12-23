@@ -618,6 +618,49 @@ class FormulaParser:
                 return template.format(*m.groups()), kind
         return None
 
+    def uncommaed_reported_splits(self, text: str) -> Optional[List[Tuple[str, str, str]]]:
+        """
+        'According to X Y is P' with no comma (ruling L-14, V-058).
+
+        Returns None when the construction does not apply. Otherwise every
+        way of cutting the name run after 'According to' into a source X and
+        a content name Y, as (source, content name, sentence rewritten with
+        the comma). The parser cannot tell which cut is right; the caller
+        keeps only cuts where both parts are corpus names and refuses unless
+        exactly one remains.
+        """
+        cased = re.sub(r'\s+', ' ', text.strip())
+        if "," in cased:
+            return None
+        m = re.match(r"^according\s+to\s+(.+)$", cased, re.IGNORECASE)
+        if not m:
+            return None
+        tokens = m.group(1).split(" ")
+        article = ""
+        if tokens and tokens[0].lower() in ("the", "a", "an"):
+            article, tokens = tokens[0] + " ", tokens[1:]
+        run: List[str] = []
+        for tok in tokens:
+            word = tok.strip("\"'“”‘’.!?")
+            if word[:1].isupper() or (run and (word[:1].isdigit() or word.lower() in self._NAME_PARTICLES)):
+                run.append(tok)
+                if word != tok:
+                    break
+            else:
+                break
+        while run and run[-1].lower() in self._NAME_PARTICLES:
+            run.pop()
+        rest = tokens[len(run):]
+        splits: List[Tuple[str, str, str]] = []
+        for i in range(1, len(run)):
+            if not run[i][:1].isupper() or run[i - 1].lower() in self._NAME_PARTICLES:
+                continue
+            source = " ".join(run[:i])
+            content_name = " ".join(run[i:]).strip("\"'“”‘’.!?")
+            rewritten = f"According to {article}{source}, " + " ".join(run[i:] + rest)
+            splits.append((source, content_name, rewritten))
+        return splits
+
     _cased_current: Optional[str] = None
 
     def _g(self, match: re.Match, index: int) -> str:

@@ -159,6 +159,17 @@ def test_unknown_sentence_case_name_still_blocks(species_pipeline):
     assert r.outcome is VerificationOutcome.REFUSAL
 
 
+def test_ghost_name_before_corpus_name_still_blocks(species_pipeline):
+    # V-054, must NOT change: a name the corpus does not know, followed by
+    # lower-case words that complete a corpus name ("Blue whale"), is not
+    # turned into that corpus name by the lookup retry.
+    for text in ("Varnoth Blue whale appears in the biological section.",
+                 "Merrow Blue whale features beside Kākāpō in the appendix."):
+        r = species_pipeline.run(text)
+        assert r.outcome is VerificationOutcome.REFUSAL, text
+        assert "blue whale" not in [s.lower() for s in r.subjects + r.checked_entity_candidates]
+
+
 def test_extension_rules():
     assert _sentence_case_extensions("blue", "Kākāpō and Blue whale appear here.") == ["blue whale", "blue whale appear"]
     # lower-case occurrence is not a name
@@ -168,3 +179,72 @@ def test_extension_rules():
     # function words end the extension
     assert _sentence_case_extensions("blue", "Blue is listed") == []
     assert _sentence_case_extensions("blue", "Blue whale, it appears") == ["blue whale"]
+
+
+# --- "According to X Y is P" without a comma (L-14, V-058) -----------------
+
+@pytest.fixture
+def report_pipeline():
+    p = VERAPipeline(seed=False)
+    add = p.e_service.add_entity
+    for name, kind, status in [
+        ("Royal Society", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Albert Einstein", EntityType.PERSON, ExistenceStatus.EXISTS),
+        ("University of Otago", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Ernest Rutherford", EntityType.PERSON, ExistenceStatus.EXISTS),
+        ("Hogwarts", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+        ("Royal", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Society Albert Einstein", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+    ]:
+        add(name, kind, status, "TEST", "https://example.org/" + name.replace(" ", "-"))
+    yield p
+    p.close()
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("According to University of Otago Ernest Rutherford is catalogued.",
+     ["university of otago", "ernest rutherford"]),
+    ("According to the University of Otago Ernest Rutherford is catalogued.",
+     ["university of otago", "ernest rutherford"]),
+])
+def test_according_to_without_comma_one_confirmed_cut(report_pipeline, text, subjects):
+    r = report_pipeline.run(text)
+    assert r.outcome is VerificationOutcome.VERIFIED and r.characteristic == "e"
+    assert r.subjects == subjects
+
+
+def test_according_to_without_comma_content_fictional(report_pipeline):
+    r = report_pipeline.run("According to University of Otago Hogwarts is a school.")
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+def test_according_to_without_comma_two_cuts_refuses(report_pipeline):
+    # "Royal | Society Albert Einstein" and "Royal Society | Albert Einstein"
+    # are both corpus names in this fixture: more than one cut, so refuse.
+    r = report_pipeline.run("According to Royal Society Albert Einstein is mentioned in the register.")
+    assert r.outcome is VerificationOutcome.REFUSAL and r.error_code == "VERA-007"
+
+
+def test_according_to_without_comma_no_cut_refuses(report_pipeline):
+    r = report_pipeline.run("According to Varnoth Institute Albert Einstein is mentioned.")
+    assert r.outcome is VerificationOutcome.REFUSAL and r.error_code == "VERA-007"
+    assert r.characteristic == "e"
+
+
+def test_according_to_with_comma_unchanged(report_pipeline):
+    # Must NOT change: with the comma the L-5 path parses as before.
+    assert report_pipeline.parser.uncommaed_reported_splits(
+        "According to Royal Society, Albert Einstein is mentioned.") is None
+    r = report_pipeline.run("According to University of Otago, Ernest Rutherford is catalogued.")
+    assert r.outcome is VerificationOutcome.VERIFIED
+    assert r.subjects == ["university of otago", "ernest rutherford"]
+
+
+def test_according_to_split_candidates():
+    splits = FormulaParser().uncommaed_reported_splits(
+        "According to University of Otago Ernest Rutherford is catalogued.")
+    assert [(s, c) for s, c, _ in splits] == [
+        ("University of Otago", "Ernest Rutherford"),
+        ("University of Otago Ernest", "Rutherford"),
+    ]
+    assert FormulaParser().uncommaed_reported_splits("Aspirin is listed.") is None

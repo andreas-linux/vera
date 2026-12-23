@@ -26,6 +26,7 @@ Version: 0.1.0
 Date: March 2026
 """
 
+import re
 import uuid
 import json
 from dataclasses import dataclass, field, asdict
@@ -326,12 +327,60 @@ class VERAPipeline:
         # Step 1: Parse natural language
         # ----------------------------------------------------------------
         step += 1
-        parse_result = self.parser.parse(query)
+        parse_query = query
+        splits = self.parser.uncommaed_reported_splits(query)
+        if splits is not None:
+            # "According to X Y is P" with no comma (ruling L-14, V-058):
+            # split only where both parts are corpus names; refuse when no
+            # cut or more than one cut is confirmed.
+            confirmed = []
+            for source, content_name, rewritten in splits:
+                src = self.e_service.check_existence(
+                    re.sub(r"^(?:the|a|an)\s+", "", source, flags=re.IGNORECASE), pipeline_run_id=run_id)
+                if src.existence_status == ExistenceStatus.UNKNOWN:
+                    continue
+                con = self.e_service.check_existence(content_name, pipeline_run_id=run_id)
+                if con.existence_status == ExistenceStatus.UNKNOWN:
+                    continue
+                confirmed.append((source, content_name, rewritten))
+            tried = [f"{s} | {c}" for s, c, _ in splits]
+            audit.append(AuditStep(
+                step_number=step,
+                layer="FormulaParser",
+                action="Split 'According to X Y' written without a comma (L-14)",
+                input_value=query,
+                output_value=(f"Cuts tried: {tried}; confirmed by the corpus: "
+                              f"{[f'{s} | {c}' for s, c, _ in confirmed]}"),
+                rule_applied="L-14: split only where both parts are corpus names",
+            ))
+            if len(confirmed) != 1:
+                elapsed = (datetime.now(timezone.utc) - start).total_seconds() * 1000
+                reason = "no cut" if not confirmed else f"{len(confirmed)} cuts"
+                return VerifiedResponse(
+                    run_id=run_id,
+                    query=query,
+                    outcome=VerificationOutcome.REFUSAL,
+                    characteristic=Characteristic.E.value,
+                    subjects=[],
+                    existence_results=[],
+                    audit_trail=audit,
+                    summary=(
+                        f"REFUSAL (VERA-007): 'According to X Y' is written without a comma and "
+                        f"{reason} of the names into a source and a reported subject is confirmed "
+                        f"by the E! Corpus, so the source cannot be told from the subject (L-14). "
+                        f"Reported speech is e-type (L-5); the fail-safe refusal stands."
+                    ),
+                    error_code="VERA-007",
+                    processing_time_ms=round(elapsed, 2),
+                    strict=strict,
+                )
+            parse_query = confirmed[0][2]
+        parse_result = self.parser.parse(parse_query)
         audit.append(AuditStep(
             step_number=step,
             layer="FormulaParser",
             action="Parse natural language to NTP formula",
-            input_value=query,
+            input_value=parse_query,
             output_value=str(parse_result.formula) if parse_result.formula else f"FAILED ({parse_result.status.name})",
         ))
 
