@@ -753,6 +753,43 @@ def cond_pipeline():
     p.close()
 
 
+# --- "Nobody" / "No one" (L-22, Q-001 item 2) --------------------------------
+
+@pytest.mark.parametrize("text", [
+    "Nobody who completes the course is refused a certificate.",
+    "Nobody at the Orvik Guild has catalogued the Brask Memorandum.",
+    "Nobody employed by the Orvik Guild has visited Velmora.",
+    "No one visited Velmora during the winter.",
+    "No-one signed the Brask Memorandum.",
+])
+def test_nobody_is_universal_not_loaded(text):
+    r, c = run(text)
+    assert c == "n"
+    assert r.statement_type.name == "UNIVERSAL_NEGATIVE"
+    assert "Person" not in r.subjects
+
+
+def test_nobody_in_antecedent_makes_conditional_loaded():
+    # R6: n antecedent, e consequent gives e; the class is not looked up.
+    r, c = run("If nobody objects, the Orvik Guild will approve the plan.")
+    assert c == "e" and r.subjects == ["orvik guild"]
+
+
+@pytest.mark.parametrize("text", [
+    "No one-off grant was made to Velmora.",
+    "Nobel laureates visited Velmora.",
+])
+def test_nobody_rule_needs_the_whole_word(text):
+    # Must NOT change: these are not "Nobody/No one" sentences.
+    assert run(text)[1] == "e"
+
+
+def test_nobody_default_allows_strict_checks_names(cond_pipeline):
+    text = "Nobody at Hogwarts has catalogued the books."
+    assert cond_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+    assert cond_pipeline.run(text, strict=True).outcome is VerificationOutcome.NOT_EXISTS
+
+
 def test_conditional_default_allows_strict_blocks(cond_pipeline):
     text = "If Hogwarts closes its library, the Royal Society will take the books."
     assert cond_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED

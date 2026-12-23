@@ -226,6 +226,15 @@ PATTERN_RULES = [
         "extract_named_never",
         priority=86
     ),
+    # "Nobody (who ...) V-s", "No one at X has V-ed ..." (ruling L-22,
+    # V-072; Q-001 item 2): Ax(Person(x) > ~P(x)), n. The restrictor and the
+    # predicate are not split; the loading does not depend on where they meet.
+    PatternRule(
+        r"^(?:nobody|no\s+one|no-one)\s+(?!-)(.+)$",
+        StatementType.UNIVERSAL_NEGATIVE,
+        "extract_nobody",
+        priority=88
+    ),
     # Quantified statements with a verb other than the copula ("Every
     # archive contains ...", "No cities appear ...", "Some streams reach
     # ..."). The class is the first word; the loading does not depend on
@@ -1432,6 +1441,24 @@ class FormulaParser:
             subject_guessed=ant_result.subject_guessed or cons_result.subject_guessed
         )
     
+    def extract_nobody(self, match: re.Match, original: str,
+                       stmt_type: StatementType) -> 'ParseResult':
+        """
+        'Nobody V-s', 'Nobody who ... V-s', 'No one at X has V-ed ...'
+        (ruling L-22): Ax(Person(x) > ~P(x)), not loaded. Names in the rest
+        of the sentence are entity candidates (strict mode checks them).
+        """
+        predicate = self._to_predicate_name(match.group(1))
+        if not predicate:
+            return self._no_match(original)
+        var = self._fresh_var()
+        formula = Universal(var, Implication(
+            Predicate("Person", [var]), Negation(Predicate(predicate, [var]))))
+        return ParseResult(status=ParseStatus.SUCCESS, formula=formula, statement_type=stmt_type,
+                           # "Person" is a class, not an entity: nothing to look up.
+                           original_text=original, subjects=[],
+                           predicates=["Person", predicate], confidence=0.8)
+
     # --- Conditionals without "then" (Q-001 item 1, V-094, R6) -------------
     # Words that show "if" means "whether" ("The panel asked if ...") or that
     # the clause is reported speech; a left part holding one is not read as
