@@ -261,6 +261,105 @@ def test_named_have_never_pipeline_blocks_fictional():
         p.close()
 
 
+# --- "X never V ..." with a named subject (L-13, V-069) ---------------------
+
+@pytest.mark.parametrize("text,subjects", [
+    # bare "never" before an ordinary verb, any tense
+    ("Marie Curie never visited Kelmarch during her years of travel.", ["marie curie"]),
+    ("Quillon Dravik never visits Tokyo.", ["quillon dravik"]),
+    ("The Varkoss Consortium never operated in Osberry Sound.", ["varkoss consortium"]),
+    ("Gandalf never visited Tokyo.", ["gandalf"]),
+    # auxiliaries and modals
+    ("Alan Turing has never been to Tokyo in an official capacity.", ["alan turing"]),
+    ("Kate Sheppard would never sign the Ostermark Accord.", ["kate sheppard"]),
+    ("Albert Einstein and Kate Sheppard never met in Berlin.", ["albert einstein", "kate sheppard"]),
+    # definite description subject (L-2)
+    ("The pharmacy never stocked paracetamol.", ["pharmacy"]),
+])
+def test_never_with_named_subject_is_inner_negation(text, subjects):
+    r, c = run(text)
+    assert c == "e" and r.subjects == subjects
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Pegasus is the winged horse that Charles Darwin never described.", ["pegasus", "charles darwin"]),
+    ("Hogwarts is the school which Ada Lovelace has never visited.", ["hogwarts", "ada lovelace"]),
+])
+def test_never_in_clause_after_opener(text, subjects):
+    r, c = run(text)
+    assert c == "e" and r.subjects == subjects
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Linnea Varkoss states that the Varkoss Consortium never operated in Osberry Sound.",
+     ["linnea varkoss", "varkoss consortium"]),
+    ("The Harbourside Records Office notes that Marie Curie never visited Lower Hutt.",
+     ["harbourside records office", "marie curie"]),
+])
+def test_reported_never_checks_source_and_embedded_subject(text, subjects):
+    r, c = run(text)
+    assert c == "e" and r.subjects == subjects
+    assert r.formula is not None and "Reports" in str(r.formula)
+
+
+@pytest.mark.parametrize("text", [
+    "Swans are never blue.",
+    "Swans have never been blue.",
+    "swans never fly.",
+    "All birds have never been seen here.",
+])
+def test_generic_never_still_universal(text):
+    # Must NOT change: generic subjects stay quantified (n).
+    assert run(text)[1] == "n"
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Insulin was never a topic in the lecture series of the Ridgeline Community Archive.", ["insulin"]),
+    ("On the Origin of Species was never published by the Westmere Audit Office.", None),
+])
+def test_never_with_auxiliary_unchanged(text, subjects):
+    # Must NOT change: sentences the "was never" rule already handled.
+    r, c = run(text)
+    assert c == "e"
+    if subjects is not None:
+        assert r.subjects == subjects
+
+
+def test_outer_negation_over_never_stays_n():
+    # Must NOT change: "It is not the case that X never P" is outer negation (R2).
+    assert run("It is not the case that the European Space Agency never met in Berlin.")[1] == "n"
+
+
+@pytest.fixture
+def never_pipeline():
+    p = VERAPipeline(seed=False)
+    add = p.e_service.add_entity
+    for name, kind, status in [
+        ("Marie Curie", EntityType.PERSON, ExistenceStatus.EXISTS),
+        ("Charles Darwin", EntityType.PERSON, ExistenceStatus.EXISTS),
+        ("Pegasus", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+        ("Linnea Varkoss", EntityType.PERSON, ExistenceStatus.EXISTS),
+    ]:
+        add(name, kind, status, "TEST", "https://example.org/" + name.replace(" ", "-"))
+    yield p
+    p.close()
+
+
+@pytest.mark.parametrize("text", [
+    "Marie Curie never visited Kelmarch during her years of travel across the continent.",
+    "Pegasus is the winged horse that Charles Darwin never described.",
+    "Linnea Varkoss states that the Varkoss Consortium never operated in Osberry Sound.",
+    "Frodo Baggins and Professor Moriarty have never appeared in the same story.",
+])
+@pytest.mark.parametrize("strict", [False, True])
+def test_never_sentences_are_not_allowed(never_pipeline, text, strict):
+    # V-069: none of the four "never" false allows may be allowed, in either mode.
+    r = never_pipeline.run(text, strict=strict)
+    assert r.characteristic == "e"
+    assert r.outcome is not VerificationOutcome.VERIFIED
+    assert r.outcome is not VerificationOutcome.NO_CHECK_REQUIRED
+
+
 # --- "According to X Y is P" without a comma (L-14, V-058) -----------------
 
 @pytest.fixture
