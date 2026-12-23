@@ -148,6 +148,13 @@ _ADVERB_OPENERS = (
     "subsequently", "eventually", "similarly", "additionally", "traditionally",
 )
 
+# Cardinal numerals for the numeral quantifiers (ruling L-34). Digits only up
+# to three places, so a year ("1066 marks ...") is not read as a count. "one"
+# is left out ("One of the ...", "One copy ..." is not a ruled form).
+_NUMERAL = (r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|"
+            r"fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|"
+            r"fifty|sixty|seventy|eighty|ninety|hundred|a\s+hundred|\d{1,3})")
+
 # Pattern rules ordered by specificity (most specific first)
 PATTERN_RULES = [
     # Existence claims
@@ -234,6 +241,21 @@ PATTERN_RULES = [
         StatementType.UNIVERSAL_NEGATIVE,
         "extract_nobody",
         priority=88
+    ),
+    # Numeral quantifiers (ruling L-34, V-093; Q-001 item 3). "At most n S
+    # ...", "No more than n S ...": not loaded. "At least n S ...", "Twelve S
+    # ...": loaded like "Some S ...", and read through the "Some" rules.
+    PatternRule(
+        r"^(?:at\s+most|no\s+more\s+than)\s+(" + _NUMERAL + r")\s+(\w+)\s+(.+)$",
+        StatementType.UNIVERSAL_NEGATIVE,
+        "extract_numeral_upper",
+        priority=95
+    ),
+    PatternRule(
+        r"^(?:at\s+least\s+)?(" + _NUMERAL + r")\s+(\w+\s+.+)$",
+        StatementType.PARTICULAR_AFFIRMATIVE,
+        "extract_numeral_lower",
+        priority=95
     ),
     # Quantified statements with a verb other than the copula ("Every
     # archive contains ...", "No cities appear ...", "Some streams reach
@@ -1458,6 +1480,55 @@ class FormulaParser:
                            # "Person" is a class, not an entity: nothing to look up.
                            original_text=original, subjects=[],
                            predicates=["Person", predicate], confidence=0.8)
+
+    # --- Numeral quantifiers (ruling L-34, Q-001 item 3) -------------------
+    _NUMERAL_NOT_NOUN = {"of", "per", "percent", "or", "and", "to", "times"} | _AUXILIARIES
+
+    def _numeral_noun_ok(self, match: re.Match, index: int) -> bool:
+        """The word after the numeral is a lower-case noun in the original
+        text ('Twelve specimens', not 'Three Musketeers' or 'Twelve is')."""
+        if self._cased_current is None:
+            return False
+        word = self._g(match, index).split()[0]
+        return word[:1].islower() and word.lower() not in self._NUMERAL_NOT_NOUN
+
+    def extract_numeral_upper(self, match: re.Match, original: str,
+                              stmt_type: StatementType) -> 'ParseResult':
+        """
+        'At most n S ...', 'No more than n S ...' (L-34): not loaded. Read
+        as ~Ex(MoreThanN_S(x) & P(x)), the outer negation of 'more than n S
+        are P'; the class term is not an entity.
+        """
+        if not self._numeral_noun_ok(match, 2):
+            return self._no_match(original)
+        bound = self._to_predicate_name(match.group(1))
+        subject_class = self._to_predicate_name(match.group(2))
+        predicate = self._to_predicate_name(match.group(3))
+        var = self._fresh_var()
+        bounded = f"MoreThan{bound}{subject_class}"
+        formula = Negation(Existential(var, Conjunction(
+            Predicate(bounded, [var]), Predicate(predicate, [var]))))
+        return ParseResult(status=ParseStatus.SUCCESS, formula=formula, statement_type=stmt_type,
+                           original_text=original, subjects=[subject_class],
+                           predicates=[bounded, predicate], confidence=0.8)
+
+    def extract_numeral_lower(self, match: re.Match, original: str,
+                              stmt_type: StatementType) -> 'ParseResult':
+        """
+        'Twelve S ...', 'At least n S ...' (L-34): loaded like 'Some S ...',
+        so the sentence is read by the 'Some' rules with the numeral replaced.
+        """
+        if not self._numeral_noun_ok(match, 2):
+            return self._no_match(original)
+        numeral = match.group(1)
+        rest = self._g(match, 2).strip()
+        result = self.parse("Some " + rest)
+        if result.formula is None:
+            return self._no_match(original)
+        result.original_text = original
+        result.warnings.append(
+            f"Numeral quantifier '{numeral}' read as 'Some' (L-34); the count is not represented.")
+        return result
 
     # --- Conditionals without "then" (Q-001 item 1, V-094, R6) -------------
     # Words that show "if" means "whether" ("The panel asked if ...") or that

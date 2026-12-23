@@ -753,6 +753,42 @@ def cond_pipeline():
     p.close()
 
 
+# --- Numeral quantifiers (L-34, Q-001 item 3) --------------------------------
+
+@pytest.mark.parametrize("text", [
+    "At most two copies of the Brask Memorandum were printed in Velmora.",
+    "No more than three maps of Velmora were exhibited at the Orvik Guild.",
+    "At most 12 samples are kept in the vault.",
+])
+def test_upper_bound_numeral_not_loaded(text):
+    r, c = run(text)
+    assert c == "n" and r.statement_type.name == "UNIVERSAL_NEGATIVE"
+
+
+@pytest.mark.parametrize("text,some_text", [
+    ("At least four copies of the Brask Memorandum survive from the last century.",
+     "Some copies of the Brask Memorandum survive from the last century."),
+    ("Twelve specimens of the kākāpō are kept at the Orvik Guild.",
+     "Some specimens of the kākāpō are kept at the Orvik Guild."),
+    ("12 specimens are kept at the Orvik Guild.", "Some specimens are kept at the Orvik Guild."),
+])
+def test_lower_bound_numeral_loaded_like_some(text, some_text):
+    r, c = run(text)
+    assert c == "e" and r.statement_type.name.startswith("PARTICULAR")
+    assert str(r.formula) == str(run(some_text)[0].formula)
+
+
+@pytest.mark.parametrize("text", [
+    "Three Musketeers is a novel.",          # a name, not a count
+    "1066 marks the start of an era.",       # a year
+    "Twelve is a number.",
+])
+def test_numeral_rule_leaves_names_and_years(text):
+    # Must NOT change: still read as a predication about a named subject.
+    r, c = run(text)
+    assert c == "e" and not r.statement_type.name.startswith(("PARTICULAR", "UNIVERSAL"))
+
+
 # --- "Nobody" / "No one" (L-22, Q-001 item 2) --------------------------------
 
 @pytest.mark.parametrize("text", [
