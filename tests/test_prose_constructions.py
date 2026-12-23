@@ -1020,3 +1020,35 @@ def test_coordinated_denial_default_allows(cond_pipeline):
         assert cond_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
     assert cond_pipeline.run("Hogwarts has a library, and so does the Royal Society.").outcome \
         is VerificationOutcome.NOT_EXISTS
+
+
+# --- Coordinated predicates (Q-001, V-094; R1, R5) ---------------------------
+
+@pytest.mark.parametrize("text,subject", [
+    ("Velmora lies east of Orvik and shares a harbour with it.", "velmora"),
+    ("The Orvik Guild printed the Brask Memorandum and sold copies abroad.", "orvik guild"),
+    ("Velmora campaigned for a bridge and later appears in the survey.", "velmora"),
+    ("Velmora carried the mail and returned with timber.", "velmora"),
+    ("Velmora lies east of Orvik and will host the fair.", "velmora"),
+    ("Velmora built a mill and took the grain to market.", "velmora"),
+])
+def test_coordinated_predicate_shares_the_subject(text, subject):
+    r, c = run(text)
+    assert c == "e" and r.subjects == [subject]
+    assert str(r.formula).count(f"({subject})") == 2
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Velmora grew quickly and prices rose.", {"velmora", "prices"}),     # own subject
+    ("Velmora lies east of Orvik and Orvik lies west of Velmora.", {"velmora", "orvik"}),
+    ("Velmora lies east of Orvik and prices have risen.", {"velmora", "prices"}),
+])
+def test_conjunct_with_its_own_subject_unchanged(text, subjects):
+    # Must NOT change: the right conjunct keeps its own subject.
+    assert set(run(text)[0].subjects) == subjects
+
+
+def test_coordinated_predicate_names_on_the_right_are_checked(cond_pipeline):
+    # The shared subject exists, but a name in the second predicate does not.
+    text = "The Royal Society met in London and visited Hogwarts."
+    assert cond_pipeline.run(text).outcome is VerificationOutcome.NOT_EXISTS

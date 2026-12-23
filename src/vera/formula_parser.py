@@ -1956,6 +1956,67 @@ class FormulaParser:
             return None
         return f"{new_subject} {rest}", m.group(2)
 
+    # Simple past forms that do not end in -ed (closed list), for the
+    # coordinated-predicate test below.
+    _IRREGULAR_PAST = {
+        "became", "began", "came", "went", "took", "gave", "grew", "wrote", "drew", "flew",
+        "rose", "fell", "ran", "saw", "knew", "spoke", "stood", "found", "told", "left", "lost",
+        "met", "sent", "spent", "brought", "bought", "taught", "thought", "caught", "fought",
+        "sought", "won", "wore", "bore", "chose", "broke", "froze", "drove", "rode", "ate",
+        "sat", "lay", "hid", "shook", "swam", "sang", "rang", "drank", "sank", "struck", "hung",
+        "held", "kept", "slept", "felt", "meant", "built", "lent", "paid", "laid", "said", "led",
+        "fed", "fled", "made", "shot", "lit", "got", "sold", "won", "understood", "withdrew",
+        "overtook", "undertook", "forgot", "upheld",
+    }
+    # Words ending in -s that are not verbs and may follow "and".
+    _NOT_VERB_S = {
+        "its", "this", "his", "hers", "ours", "yours", "theirs", "thus", "perhaps", "always",
+        "sometimes", "besides", "unless", "across", "towards", "afterwards", "us", "as", "less",
+        "various", "news", "plus", "whereas", "series", "species", "means",
+    }
+    _VP_ADVERBS = {"also", "later", "then", "still", "often", "now", "again", "soon", "once", "never"}
+
+    def _is_finite_verb(self, word: str) -> bool:
+        w = word.lower()
+        if w in _AUXILIARIES or w in self._IRREGULAR_PAST:
+            return True
+        if w in self._NOT_VERB_S or not re.fullmatch(r"[a-z][a-z-]*", w):
+            return False
+        return w.endswith("ed") or (w.endswith("s") and not w.endswith(("ss", "us")))
+
+    def _shared_subject_clause(self, left_text: str, left_result: 'ParseResult',
+                               right_text: str) -> Optional[str]:
+        """
+        'X V-ed A and W-s B' (coordinated predicates, Q-001, V-094; read as
+        P(x) & Q(x) by R1 and R5): the right conjunct has no subject of its
+        own. It opens, after at most one adverb, with a lower-case finite verb
+        (an auxiliary, a simple past, or a form in -s or -ed), and the word
+        after that verb is not an auxiliary or a past form ('prices rose' has
+        its own subject 'prices'). The right conjunct is then rebuilt with the left
+        conjunct's subject in front. Applied only when the left conjunct has
+        exactly one subject and its text begins with it; otherwise None.
+        Names in the right conjunct stay names and are checked as before.
+        """
+        if self._cased_current is None or left_result.formula is None or len(left_result.subjects) != 1:
+            return None
+        words = right_text.split()
+        if words and words[0].lower() in self._VP_ADVERBS | set(_ADVERB_OPENERS):
+            words = words[1:]
+        if len(words) < 2 or not words[0][:1].islower() or not self._is_finite_verb(words[0]):
+            return None
+        second = words[1].lower()
+        if (words[0].lower() not in _AUXILIARIES and words[1][:1].islower()
+                and (second in _AUXILIARIES or second in self._IRREGULAR_PAST or second.endswith("ed"))):
+            # "prices rose", "prices have risen": the first word is the
+            # conjunct's own subject. (A form in -s after a verb is an object:
+            # "sold copies abroad".)
+            return None
+        subject = left_result.subjects[0]
+        head = re.match(r"^(?:the\s+)?" + re.escape(subject) + r"\b", left_text, re.IGNORECASE)
+        if not head or not left_text[head.end():].strip():
+            return None
+        return f"{left_text[:head.end()]} {right_text}"
+
     def extract_conjunction(self, match: re.Match, original: str,
                             stmt_type: StatementType) -> ParseResult:
         """Extract: 'P and Q' → P ∧ Q"""
@@ -1977,6 +2038,10 @@ class FormulaParser:
             if dropped:
                 warnings.append(f"Trailing clause '{dropped}' removed from the elliptical "
                                 f"conjunct; its content was NOT parsed or verified.")
+        else:
+            shared = self._shared_subject_clause(left_text, left_result, right_text)
+            if shared is not None:
+                right_text = shared
         right_result = self.parse(right_text)
         
         if left_result.status == ParseStatus.FAILED:
