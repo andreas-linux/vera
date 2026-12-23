@@ -683,3 +683,80 @@ def test_named_never_with_trailing_clause_not_allowed(never_pipeline, strict):
     assert r.characteristic == "e"
     assert r.outcome is not VerificationOutcome.VERIFIED
     assert r.outcome is not VerificationOutcome.NO_CHECK_REQUIRED
+
+
+# --- Conditionals without "then" (Q-001 item 1, V-094, R6) -------------------
+
+@pytest.mark.parametrize("text,subjects", [
+    ("If Velmora hosts the fair, the Orvik Guild will send a delegation.", {"velmora", "orvik guild"}),
+    ("If rents rise sharply during the summer, demand for rooms usually falls.", None),
+    ("Provided that the Orvik Guild approves the plan, Velmora will build a bridge.", {"orvik guild", "velmora"}),
+    ("Stock levels will fall if demand rises faster than supply.", None),
+    ("Corran Vale will attend if the Orvik Guild hosts the conference.", {"corran vale", "orvik guild"}),
+    ("Velmora will open a library provided the Brask Memorandum is approved.", {"velmora", "brask memorandum"}),
+    # Compound antecedent: both names are kept for the strict check.
+    ("If Corran Vale and Edda Thorne attended the lecture, the Orvik Guild recorded their names.",
+     {"corran vale", "edda thorne", "orvik guild"}),
+])
+def test_conditional_without_then_is_implication(text, subjects):
+    r, c = run(text)
+    assert r.statement_type.name == "CONDITIONAL"
+    assert c == "n"
+    if subjects is not None:
+        assert subjects <= set(r.subjects)
+
+
+def test_conditional_with_negated_antecedent_is_loaded():
+    # R6: ~E!(x) > B with B loaded is e, as with "then".
+    r, c = run("If Velmora does not exist, the Orvik Guild will close its office.")
+    assert c == "e" and {"velmora", "orvik guild"} <= set(r.subjects)
+
+
+def test_if_then_unchanged():
+    # Must NOT change: the "then" form gives the same formula as before.
+    with_then = run("If Velmora hosts the fair, then the Orvik Guild will send a delegation.")[0]
+    without = run("If Velmora hosts the fair, the Orvik Guild will send a delegation.")[0]
+    assert str(with_then.formula) == str(without.formula)
+
+
+@pytest.mark.parametrize("text", [
+    "The panel asked if Velmora hosted the fair.",            # "if" = "whether"
+    "The council will check if the Orvik Guild paid the fee.",
+    "Velmora is listed even if it is small.",
+    "Velmora is drawn as if it were an island.",
+    "Corran Vale states that Velmora will close if the Orvik Guild leaves.",
+    "Velmora will be listed if any.",
+])
+def test_if_not_read_as_conditional(text):
+    # Must NOT change: these stay loaded (not n) and are not conditionals.
+    r, c = run(text)
+    assert r.statement_type.name != "CONDITIONAL"
+    assert c == "e"
+
+
+def test_biconditional_unchanged():
+    # Must NOT change: "if and only if" stays a biconditional.
+    r, c = run("Velmora will join the guild if and only if Brask declines.")
+    assert r.statement_type.name == "CONDITIONAL" and "≡" in str(r.formula)
+
+
+@pytest.fixture
+def cond_pipeline():
+    p = VERAPipeline(seed=False)
+    add = p.e_service.add_entity
+    for name, kind, status in [
+        ("Royal Society", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Hogwarts", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+    ]:
+        add(name, kind, status, "TEST", "https://example.org/" + name.replace(" ", "-"))
+    yield p
+    p.close()
+
+
+def test_conditional_default_allows_strict_blocks(cond_pipeline):
+    text = "If Hogwarts closes its library, the Royal Society will take the books."
+    assert cond_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+    assert cond_pipeline.run(text, strict=True).outcome is VerificationOutcome.NOT_EXISTS
+    rev = "The Royal Society will take the books if Hogwarts closes its library."
+    assert cond_pipeline.run(rev).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+    assert cond_pipeline.run(rev, strict=True).outcome is VerificationOutcome.NOT_EXISTS

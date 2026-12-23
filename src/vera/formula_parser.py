@@ -283,6 +283,22 @@ PATTERN_RULES = [
         "extract_conditional",
         priority=70
     ),
+    # "If A, B" and "Provided (that) A, B" without "then" (Q-001 item 1, R6):
+    # the comma after the antecedent marks where the consequent begins.
+    PatternRule(
+        r"^(?:if|provided(?:\s+that)?|providing(?:\s+that)?)\s+(.+?),\s+(.+)$",
+        StatementType.CONDITIONAL,
+        "extract_fronted_conditional",
+        priority=75
+    ),
+    # "B if A", "B provided (that) A" (Q-001 item 1, R6). Only a sentence
+    # with no clause punctuation; the guards are in the extractor.
+    PatternRule(
+        r"^([^,;:]+?)\s+(if|provided(?:\s+that)?|providing(?:\s+that)?)\s+([^,;:]+)$",
+        StatementType.CONDITIONAL,
+        "extract_reversed_conditional",
+        priority=74
+    ),
     PatternRule(
         r"^(.+?)\s+implies\s+(?:that\s+)?(.+)$",
         StatementType.CONDITIONAL,
@@ -1416,6 +1432,88 @@ class FormulaParser:
             subject_guessed=ant_result.subject_guessed or cons_result.subject_guessed
         )
     
+    # --- Conditionals without "then" (Q-001 item 1, V-094, R6) -------------
+    # Words that show "if" means "whether" ("The panel asked if ...") or that
+    # the clause is reported speech; a left part holding one is not read as
+    # the consequent of a conditional. A closed list: fail closed, the
+    # sentence stays with the other rules.
+    _IF_BLOCKERS = {
+        "ask", "asks", "asked", "asking", "wonder", "wonders", "wondered", "know", "knows",
+        "knew", "known", "see", "sees", "saw", "seen", "check", "checks", "checked", "test",
+        "tests", "tested", "determine", "determines", "determined", "decide", "decides",
+        "decided", "doubt", "doubts", "doubted", "tell", "tells", "told", "show", "shows",
+        "showed", "shown", "find", "finds", "found", "learn", "learns", "learned", "learnt",
+        "verify", "verifies", "verified", "investigate", "investigates", "investigated",
+        "examine", "examines", "examined", "establish", "establishes", "established",
+        "unclear", "unknown", "unsure", "uncertain", "sure", "clear", "matter", "matters",
+        "mattered", "whether", "inquire", "inquires", "inquired", "enquire", "enquires",
+        "enquired", "consider", "considers", "considered", "question", "questions",
+        "questioned", "query", "queries", "queried", "even", "as", "only",
+    }
+    # First words of an elliptical "if" phrase ("if any", "if so").
+    _IF_ELLIPTICAL = {"any", "so", "not", "necessary", "possible", "ever", "anything", "at",
+                      "needed", "required", "applicable", "appropriate", "true", "and"}
+
+    def _build_conditional(self, antecedent_text: str, consequent_text: str,
+                           original: str, stmt_type: StatementType) -> 'ParseResult':
+        """A > B from two clause texts, each parsed on its own (R6)."""
+        ant = self.parse(antecedent_text)
+        cons = self.parse(consequent_text)
+        if ant.formula is None or cons.formula is None:
+            return self._no_match(original)
+        warnings = list(ant.warnings) + list(cons.warnings)
+        partial = ParseStatus.PARTIAL in (ant.status, cons.status)
+        return ParseResult(
+            status=ParseStatus.PARTIAL if partial else ParseStatus.SUCCESS,
+            formula=Implication(ant.formula, cons.formula),
+            statement_type=stmt_type,
+            original_text=original,
+            subjects=list(dict.fromkeys(ant.subjects + cons.subjects)),
+            predicates=list(dict.fromkeys(ant.predicates + cons.predicates)),
+            confidence=round(min(ant.confidence, cons.confidence) * 0.9, 4),
+            warnings=warnings,
+            subject_guessed=ant.subject_guessed or cons.subject_guessed,
+        )
+
+    def extract_fronted_conditional(self, match: re.Match, original: str,
+                                    stmt_type: StatementType) -> 'ParseResult':
+        """
+        'If A, B', 'Provided (that) A, B' (Q-001 item 1, R6): the comma ends
+        the antecedent. 'If A, then B' gives the same formula as before.
+        """
+        antecedent = self._g(match, 1).strip()
+        consequent = re.sub(r"^then\s+", "", self._g(match, 2).strip(), flags=re.IGNORECASE)
+        if not antecedent or not consequent:
+            return self._no_match(original)
+        return self._build_conditional(antecedent, consequent, original, stmt_type)
+
+    def extract_reversed_conditional(self, match: re.Match, original: str,
+                                     stmt_type: StatementType) -> 'ParseResult':
+        """
+        'B if A', 'B provided (that) A' (Q-001 item 1, R6): A > B.
+
+        Read as a conditional only when the left part is a clause with an
+        auxiliary or modal verb ('Stock levels will fall if ...') and holds
+        no word that makes 'if' mean 'whether' or the clause reported speech
+        ('The panel asked if ...', 'X states that ... if ...'), and the
+        right part is not an elliptical phrase ('if any', 'if so') or the
+        tail of 'if and only if'. 'even if', 'as if', 'only if' are left
+        alone. Anything else is left to the other rules (fail closed).
+        """
+        left = self._g(match, 1).strip()
+        right = self._g(match, 3).strip()
+        left_words = [w.lower() for w in left.split()]
+        right_words = [w.lower() for w in right.split()]
+        if len(left_words) < 2 or len(right_words) < 2:
+            return self._no_match(original)
+        if any(w in self._IF_BLOCKERS or w in self._REPORT_VERBS for w in left_words):
+            return self._no_match(original)
+        if not any(w in _AUXILIARIES for w in left_words[1:]):
+            return self._no_match(original)
+        if right_words[0] in self._IF_ELLIPTICAL:
+            return self._no_match(original)
+        return self._build_conditional(right, left, original, stmt_type)
+
     # Past participles for the compound-predicate test below: regular -ed/-en
     # forms plus a closed list of common irregular ones.
     _PARTICIPLE = (r"(?:\w+(?:ed|en)|built|made|held|kept|sold|taught|brought|bought|put|set|"
