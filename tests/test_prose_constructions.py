@@ -1453,6 +1453,47 @@ def test_there_is_no_called_still_l19():
     assert c == "n" and r.subjects == ["velmora"]
 
 
+# L-42 (V-111): "X is not a real N" is an existence denial as L-10, ~E!(x), n,
+# whatever the noun.
+@pytest.mark.parametrize("text,name", [
+    ("Hogwarts is not a real school in any country of the world.", "hogwarts"),
+    ("The Halvenmoor Protocol is not a real document.", "halvenmoor protocol"),
+    ("Captain Nemo is not a real naval officer.", "captain nemo"),
+    ("Brask is not a real port on the Orvik charts.", "brask"),
+])
+def test_not_a_real_n_is_denial(text, name):
+    r, c = run(text)
+    assert c == "n" and r.subjects == [name] and str(r.formula) == f"~E!({name})"
+    assert any("L-42" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("text", [
+    "The old bridge is not a real bridge.",          # not a name (L-31 description)
+    "Narnia is not a real kingdom in 1900.",         # tied to a time
+    "Narnia is not a real town and Hogwarts.",       # connective in the noun
+    "Hogwarts is not a school.",                     # no "real": L-1 inner negation
+    "Hogwarts was not a real school.",               # past tense: not the ruled form
+])
+def test_not_a_real_n_other_shapes_unchanged(text):
+    # Must NOT change: not the L-42 form, so not read as a denial.
+    r, c = run(text)
+    assert not any("L-42" in w for w in r.warnings) and c == "e"
+
+
+def test_not_a_real_n_in_reported_speech_keeps_source(c008_pipeline):
+    # L-26 and L-5 keep the source checked: the sentence still blocks on Hogwarts.
+    r, c = run("Hogwarts is not a real school, according to the Royal Society.")
+    assert c == "e" and "Reports" in r.predicates
+    assert c008_pipeline.run("Hogwarts is not a real school, according to the Royal Society.").outcome \
+        is VerificationOutcome.NOT_EXISTS
+
+
+@pytest.mark.parametrize("strict,outcome", [(False, "NO_CHECK_REQUIRED"), (True, "NOT_EXISTS")])
+def test_not_a_real_n_pipeline(c008_pipeline, strict, outcome):
+    r = c008_pipeline.run("Hogwarts is not a real school in any country of the world.", strict=strict)
+    assert r.outcome.name == outcome
+
+
 @pytest.mark.parametrize("strict,outcome", [(False, "NO_CHECK_REQUIRED"), (True, "NOT_EXISTS")])
 def test_there_is_no_named_pipeline(c008_pipeline, strict, outcome):
     r = c008_pipeline.run("There is no Narnia on any map held by the Royal Society.", strict=strict)

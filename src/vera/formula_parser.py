@@ -506,6 +506,16 @@ PATTERN_RULES = [
         "extract_reported",
         priority=72
     ),
+    # "X is not a real N (in/on ...)" (ruling L-42, V-111): existence denial
+    # as L-10, ~E!(x), n, whatever the noun. X must be a name; the trailing
+    # place phrase is not parsed.
+    PatternRule(
+        r"^([^,;:]+?)\s+is\s+not\s+(?:a|an)\s+real\s+(\w[\w-]*(?:\s+(?!(?:in|on|at|within|anywhere|among|outside)\b)\w[\w-]*){0,2})"
+        r"(?:\s+((?:in|on|at|within|anywhere|among|outside)\b[^,;:]*))?$",
+        StatementType.SINGULAR_NEGATIVE,
+        "extract_not_a_real",
+        priority=66
+    ),
     # Singular negative (must come before singular affirmative)
     PatternRule(
         r"^(?:the\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*?)\s+(?:is|are|was|were|has|had|does|did)\s+not\s+(?:a\s+|an\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*)$",
@@ -1851,6 +1861,40 @@ class FormulaParser:
                            statement_type=stmt_type if len(names) == 1 else StatementType.CONJUNCTION,
                            original_text=original, subjects=names, predicates=["E!"],
                            confidence=0.85, warnings=warnings)
+
+    def extract_not_a_real(self, match: re.Match, original: str,
+                           stmt_type: StatementType) -> 'ParseResult':
+        """
+        'X is not a real N (in any country ...)' (ruling L-42, V-111): denial
+        of the existence of X as L-10, ~E!(x), not loaded, whatever N is. X
+        must be a name in the original capitals ('Hogwarts', 'The Halvenmoor
+        Protocol'); otherwise the sentence is left to the other rules. A
+        noun with capitals or a connective, or a trailing place phrase with a
+        verb, clause word or time word, is left alone too. The trailing
+        phrase is not parsed; names in it are entity candidates.
+        """
+        if self._cased_current is None:
+            return self._no_match(original)
+        words = self._g(match, 1).split()
+        tail = (match.group(3) or "").strip()
+        if not self._is_named_phrase(words) or "and" in (w.lower() for w in words):
+            return self._no_match(original)
+        if tail and (self._TIME_WORDS.search(tail) or self._AS_TAIL_CLAUSE.search(tail)):
+            return self._no_match(original)
+        noun = self._g(match, 2)
+        if (any(w[:1].isupper() for w in noun.split()) or self._AS_TAIL_CLAUSE.search(noun.lower())
+                or re.search(r"\b(?:and|or|nor|not|either|neither)\b", noun.lower())):
+            return self._no_match(original)
+        name = self._to_subject_name(" ".join(words).lower())
+        if not name or name in self._CANDIDATE_STOPWORDS or self._CLAUSE_WORDS.search(name):
+            return self._no_match(original)
+        warnings = ["'Is not a real N' read as a denial of existence (L-42)."]
+        if tail:
+            warnings.append(f"Words after the noun ('{tail}') were not parsed; names in them are "
+                            f"entity candidates.")
+        return ParseResult(status=ParseStatus.SUCCESS, formula=Negation(Predicate("E!", [name])),
+                           statement_type=stmt_type, original_text=original, subjects=[name],
+                           predicates=["E!"], confidence=0.85, warnings=warnings)
 
     def extract_partitive(self, match: re.Match, original: str,
                           stmt_type: StatementType) -> 'ParseResult':
