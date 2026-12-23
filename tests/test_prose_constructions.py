@@ -753,6 +753,56 @@ def cond_pipeline():
     p.close()
 
 
+# --- "unless" (L-23, L-33, Q-001 item 4) -------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "Velmora will close its harbour unless the Orvik Guild pays the fee.",
+    "Unless the Orvik Guild pays the fee, Velmora will close its harbour.",
+])
+def test_unless_named_consequent_loaded(text):
+    # L-23: ~Q > P; ~Q is n, P is e, so e by R6; both names checked.
+    r, c = run(text)
+    assert c == "e" and r.statement_type.name == "CONDITIONAL"
+    assert r.subjects == ["velmora"]
+    assert "Orvik Guild" in r.entity_candidates      # still looked up (e-type)
+    assert str(r.formula).startswith("(~")
+
+
+def test_unless_condition_description_not_looked_up(cond_pipeline):
+    # C005 P290 shape: "the label" sits in ~Q and is not presupposed.
+    r = cond_pipeline.run("The Royal Society is not open at night unless the warden permits it.")
+    assert r.outcome is VerificationOutcome.VERIFIED
+
+
+def test_unless_condition_name_still_checked(cond_pipeline):
+    # Must NOT change to allow: a named entity in Q is still looked up.
+    r = cond_pipeline.run("The Royal Society will close unless Hogwarts pays the fee.")
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+def test_unless_bare_plural_consequent_not_loaded():
+    # L-33: a bare-plural consequent is quantified, so n.
+    r, c = run("Unless an exemption is granted, pipelines are inspected annually.")
+    assert c == "n" and "∀" in str(r.formula)
+
+
+@pytest.mark.parametrize("text", [
+    "Pipelines are inspected annually unless an exemption is granted.",
+    "Barclays are open unless it snows.",
+    "Unless it snows, Barclays are open.",
+])
+def test_unless_capitalised_subject_not_taken_for_a_plural(text):
+    # Must NOT change to n: a capitalised subject may be a name ("Barclays
+    # are ..." in British English), so it stays loaded (fail closed).
+    assert run(text)[1] == "e"
+
+
+def test_unless_reported_speech_unchanged():
+    # Must NOT change: the reporting rule (L-5) keeps the source.
+    r, c = run("Corran Vale states that Velmora will close unless the guild pays.")
+    assert c == "e" and r.subjects[0] == "corran vale"
+
+
 # --- "There is no P called X" (L-19, Q-001 item 4) ---------------------------
 
 @pytest.mark.parametrize("text,name", [

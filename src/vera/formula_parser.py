@@ -348,6 +348,21 @@ PATTERN_RULES = [
         "extract_reversed_conditional",
         priority=74
     ),
+    # "P unless Q", "Unless Q, P" (ruling L-23, V-073): ~Q > P, loading by
+    # R6, one shape for every "unless". A bare-plural consequent is
+    # quantified (ruling L-33, V-092). Q-001 item 4.
+    PatternRule(
+        r"^unless\s+(.+?),\s+(.+)$",
+        StatementType.CONDITIONAL,
+        "extract_fronted_unless",
+        priority=75
+    ),
+    PatternRule(
+        r"^([^,;:]+?)\s+unless\s+([^,;:]+)$",
+        StatementType.CONDITIONAL,
+        "extract_reversed_unless",
+        priority=74
+    ),
     PatternRule(
         r"^(.+?)\s+implies\s+(?:that\s+)?(.+)$",
         StatementType.CONDITIONAL,
@@ -1726,6 +1741,104 @@ class FormulaParser:
         if right_words[0] in self._IF_ELLIPTICAL:
             return self._no_match(original)
         return self._build_conditional(right, left, original, stmt_type)
+
+    # --- "unless" (ruling L-23, L-33; Q-001 item 4) ------------------------
+    _PLURAL_AUX = {"are", "were", "have", "do", "will", "would", "can", "could", "may",
+                   "might", "must", "shall", "should"}
+
+    def _bare_plural_clause(self, cased_clause: str, sentence_initial: bool):
+        """
+        (class, predicate text) when the clause has a bare-plural subject
+        ('Pipelines are inspected annually'), else None (ruling L-33). The
+        subject is one word ending in -s (not -ss), not an article, in lower
+        case, followed by a plural auxiliary or a modal. At the start of the
+        sentence the capital cannot tell a plural from a name ('Barclays are
+        ...' takes a plural verb in British English), so a sentence-initial
+        subject is never taken for a plural: fail closed, the clause is then
+        parsed as usual (loaded).
+        """
+        words = cased_clause.split()
+        if len(words) < 3:
+            return None
+        noun, aux = words[0], words[1].lower()
+        if not noun.isalpha() or len(noun) < 4 or noun.lower().endswith("ss") or not noun.lower().endswith("s"):
+            return None
+        if noun.lower() in {"this", "these", "those", "its", "his", "hers", "ours", "yours", "theirs"}:
+            return None
+        if sentence_initial or not noun.islower():
+            return None
+        if aux not in self._PLURAL_AUX:
+            return None
+        if any(w[:1].isupper() for w in words[1:2]):
+            return None
+        return self._to_predicate_name(noun), " ".join(words[1:])
+
+    def _build_unless(self, consequent: str, condition: str, original: str,
+                      stmt_type: StatementType, consequent_initial: bool) -> 'ParseResult':
+        """~Q > P (L-23); P quantified when its subject is a bare plural (L-33)."""
+        plural = self._bare_plural_clause(consequent, consequent_initial)
+        cond = self.parse(condition)
+        if cond.formula is None:
+            return self._no_match(original)
+        if plural is not None:
+            cls, pred_text = plural
+            var = self._fresh_var()
+            predicate = self._to_predicate_name(pred_text)
+            cons_formula: Formula = Universal(var, Implication(
+                Predicate(cls, [var]), Predicate(predicate, [var])))
+            cons_subjects: List[str] = []
+            cons_predicates = [cls, predicate]
+            cons_warnings: List[str] = []
+            cons_status = ParseStatus.SUCCESS
+            cons_conf, cons_guess = 0.8, False
+        else:
+            cons = self.parse(consequent)
+            if cons.formula is None:
+                return self._no_match(original)
+            cons_formula, cons_subjects = cons.formula, list(cons.subjects)
+            cons_predicates, cons_warnings = list(cons.predicates), list(cons.warnings)
+            cons_status, cons_conf, cons_guess = cons.status, cons.confidence, cons.subject_guessed
+        partial = ParseStatus.PARTIAL in (cond.status, cons_status)
+        return ParseResult(
+            status=ParseStatus.PARTIAL if partial else ParseStatus.SUCCESS,
+            formula=Implication(Negation(cond.formula), cons_formula),
+            statement_type=stmt_type,
+            original_text=original,
+            # Only the consequent's subjects: ~Q presupposes nothing (R2, R3).
+            # Capitalised names in Q stay entity candidates, which are looked
+            # up whenever the sentence is loaded, so no name leaves the check.
+            subjects=list(dict.fromkeys(cons_subjects)),
+            predicates=list(dict.fromkeys(cond.predicates + cons_predicates)),
+            confidence=round(min(cond.confidence, cons_conf) * 0.9, 4),
+            warnings=list(cond.warnings) + cons_warnings,
+            subject_guessed=cond.subject_guessed or cons_guess,
+        )
+
+    def extract_fronted_unless(self, match: re.Match, original: str,
+                               stmt_type: StatementType) -> 'ParseResult':
+        """'Unless Q, P' (L-23): ~Q > P."""
+        if self._cased_current is None:
+            return self._no_match(original)
+        condition, consequent = self._g(match, 1).strip(), self._g(match, 2).strip()
+        if not condition or not consequent:
+            return self._no_match(original)
+        return self._build_unless(consequent, condition, original, stmt_type, False)
+
+    def extract_reversed_unless(self, match: re.Match, original: str,
+                                stmt_type: StatementType) -> 'ParseResult':
+        """
+        'P unless Q' (L-23): ~Q > P. Not read this way when P is reported
+        speech ('X states that P unless Q') or either side is a single word.
+        """
+        if self._cased_current is None:
+            return self._no_match(original)
+        consequent, condition = self._g(match, 1).strip(), self._g(match, 2).strip()
+        left_words = [w.lower() for w in consequent.split()]
+        if len(left_words) < 2 or len(condition.split()) < 2:
+            return self._no_match(original)
+        if any(w in self._REPORT_VERBS for w in left_words):
+            return self._no_match(original)
+        return self._build_unless(consequent, condition, original, stmt_type, match.start(1) == 0)
 
     # Past participles for the compound-predicate test below: regular -ed/-en
     # forms plus a closed list of common irregular ones.
