@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from .krampitz_analyzer import KrampitzAnalyzer, Characteristic
 from .formula_parser import FormulaParser, ParseStatus
 from .e_verification_service import EVerificationService, ExistenceStatus, ExistenceResult
+from .name_tokeniser import build_lexicon, find_names
 
 
 # =============================================================================
@@ -494,6 +495,29 @@ class VERAPipeline:
         quantified = parse_result.statement_type.name.startswith(("UNIVERSAL", "PARTICULAR"))
         targets = ([] if (quantified and characteristic == Characteristic.N) else list(subjects)) + list(candidates)
         checked_candidates = list(candidates)
+        tokeniser_names: List[str] = []
+        if strict:
+            # V-089 (b): strict mode also looks up every name the tokeniser
+            # finds in the sentence, whatever the parser made of it. These
+            # lookups are added to the others, never in place of one, so they
+            # can only turn an allow into a block.
+            def _key(name: str) -> str:
+                return re.sub(r"^the\s+", "", name.strip().casefold())
+            seen = {_key(t) for t in targets} | {_key(s) for s in subjects}
+            for name in find_names(query, build_lexicon(self.e_service.all_names())):
+                if _key(name) not in seen:
+                    seen.add(_key(name))
+                    tokeniser_names.append(name)
+            if tokeniser_names:
+                audit.append(AuditStep(
+                    step_number=step,
+                    layer="NameTokeniser",
+                    action="Strict mode: names found by the tokeniser (V-089)",
+                    input_value=query,
+                    output_value=f"Also looked up: {tokeniser_names}",
+                ))
+            targets += tokeniser_names
+            checked_candidates += tokeniser_names
 
         subjects = list(subjects)
         for subject in targets:

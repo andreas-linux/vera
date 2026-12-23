@@ -804,6 +804,12 @@ class EVerificationService:
         self._conn.commit()
         return prov_id
 
+    def all_names(self) -> List[str]:
+        """Every canonical name and alias in the corpus; no audit entry (strict-mode tokeniser, V-089)."""
+        rows = self._conn.execute(
+            "SELECT canonical_name AS n FROM entities UNION SELECT alias_name AS n FROM aliases").fetchall()
+        return [r["n"] for r in rows if r["n"]]
+
     def find_entity_id(self, name: str) -> Optional[str]:
         """Entity id for a canonical name or alias, case-insensitive; no audit entry."""
         row = self._find_entity(name.strip(), True)

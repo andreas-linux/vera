@@ -600,6 +600,84 @@ def test_trailing_clause_must_not_change(text):
 
 
 @pytest.mark.parametrize("strict", [False, True])
+def test_named_never_with_though_clause_not_allowed(never_pipeline, strict):
+    r = never_pipeline.run("Orwen Thalsby never visited Velmora City, though he wrote about it often.",
+                           strict=strict)
+    assert r.outcome is not VerificationOutcome.VERIFIED
+    assert r.outcome is not VerificationOutcome.NO_CHECK_REQUIRED
+
+
+# --- Strict mode looks up every name the tokeniser finds (V-089 b) ---------
+
+from vera.name_tokeniser import build_lexicon, find_names
+
+
+@pytest.mark.parametrize("text,lexicon,names", [
+    ("Every map of Rivendell held in Auckland is a reproduction.", [], ["Rivendell", "Auckland"]),
+    ("The Treaty of Kelmar is not real.", [], ["Treaty of Kelmar"]),
+    ("Ankh-Morpork is not real, according to the Southgate Review Board.", [],
+     ["Ankh-Morpork", "Southgate Review Board"]),
+    ("Blue whale appear in the Royal Society survey.", ["Blue whale", "Royal Society"],
+     ["Blue whale", "Royal Society"]),
+    ("Every year the blue whale appears in the survey.", ["Blue whale"], ["blue whale"]),
+    # Sentence-initial function words, determiners and adverbs are not names.
+    ("Both the World Health Organization and the Royal Society kept offices in Paris.", [],
+     ["World Health Organization", "Royal Society", "Paris"]),
+    ("Historically, Aspirin was sold in March.", [], ["Aspirin"]),
+])
+def test_tokeniser_names(text, lexicon, names):
+    assert find_names(text, build_lexicon(lexicon)) == names
+
+
+def test_tokeniser_keeps_a_name_that_starts_with_a_function_word():
+    # Must NOT change: "Bothwell" is not "Both".
+    assert find_names("Bothwell Castle is listed.", []) == ["Bothwell Castle"]
+
+
+@pytest.fixture
+def strict_pipeline():
+    p = VERAPipeline(seed=False)
+    add = p.e_service.add_entity
+    for name, kind, status in [
+        ("Royal Society", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Auckland", EntityType.PLACE, ExistenceStatus.EXISTS),
+        ("Hogwarts", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+    ]:
+        add(name, kind, status, "TEST", "https://example.org/" + name.replace(" ", "-"))
+    yield p
+    p.close()
+
+
+@pytest.mark.parametrize("text,outcome", [
+    ("Every map of Hogwarts held in Auckland is a reproduction.", VerificationOutcome.NOT_EXISTS),
+    ("Every sample of Varnothite kept at the Royal Society is labelled by hand.", VerificationOutcome.REFUSAL),
+])
+def test_strict_blocks_names_inside_a_class_term(strict_pipeline, text, outcome):
+    # C004 P008, P212: the parser folds the names into the class term; strict
+    # mode now looks them up through the tokeniser.
+    r = strict_pipeline.run(text, strict=True)
+    assert r.outcome is outcome
+
+
+def test_strict_tokeniser_does_not_change_default_mode(strict_pipeline):
+    # Must NOT change: the default (NTP) reading does not use the tokeniser.
+    r = strict_pipeline.run("Every map of Hogwarts held in Auckland is a reproduction.")
+    assert r.outcome is VerificationOutcome.NO_CHECK_REQUIRED
+
+
+def test_strict_allows_when_every_name_exists(strict_pipeline):
+    # Must NOT change: all names evidenced, strict mode still allows.
+    r = strict_pipeline.run("Every map of Auckland held by the Royal Society is a reproduction.", strict=True)
+    assert r.outcome is VerificationOutcome.NO_CHECK_REQUIRED
+
+
+def test_strict_tokeniser_only_adds_blocks(strict_pipeline):
+    # A sentence strict mode blocked before stays blocked.
+    assert strict_pipeline.run("Hogwarts is a school in Auckland.", strict=True).outcome \
+        is VerificationOutcome.NOT_EXISTS
+
+
+@pytest.mark.parametrize("strict", [False, True])
 def test_named_never_with_trailing_clause_not_allowed(never_pipeline, strict):
     r = never_pipeline.run("Orwen Thalsby never saw the Domesday Book, although he wrote about it.", strict=strict)
     assert r.characteristic == "e"
