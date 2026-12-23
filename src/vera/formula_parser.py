@@ -94,7 +94,11 @@ class ParseResult:
     # not entity constants. The pipeline uses this to state the real
     # refusal reason instead of presenting a plain corpus miss (P1-D).
     descriptive_subjects: List[str] = field(default_factory=list)
-    
+    # True when the subject came from the fallback guess (no pattern
+    # matched), on the whole sentence or on a reduced main clause (V-081).
+    # Marks the result only; it changes no outcome.
+    subject_guessed: bool = False
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "status": self.status.name,
@@ -106,7 +110,8 @@ class ParseResult:
             "confidence": self.confidence,
             "warnings": self.warnings,
             "entity_candidates": self.entity_candidates,
-            "descriptive_subjects": self.descriptive_subjects
+            "descriptive_subjects": self.descriptive_subjects,
+            "subject_guessed": self.subject_guessed
         }
 
 
@@ -1199,7 +1204,8 @@ class FormulaParser:
             subjects=subjects,
             predicates=predicates,
             confidence=confidence,
-            warnings=warnings
+            warnings=warnings,
+            subject_guessed=ant_result.subject_guessed or cons_result.subject_guessed
         )
     
     # Past participles for the compound-predicate test below: regular -ed/-en
@@ -1270,9 +1276,10 @@ class FormulaParser:
             subjects=subjects,
             predicates=predicates,
             confidence=min(left_result.confidence, right_result.confidence) * 0.85,
-            warnings=warnings
+            warnings=warnings,
+            subject_guessed=left_result.subject_guessed or right_result.subject_guessed
         )
-    
+
     def extract_disjunction(self, match: re.Match, original: str,
                             stmt_type: StatementType) -> ParseResult:
         """Extract: 'P or Q' → P ∨ Q"""
@@ -1309,9 +1316,10 @@ class FormulaParser:
             subjects=subjects,
             predicates=predicates,
             confidence=min(left_result.confidence, right_result.confidence) * 0.85,
-            warnings=warnings
+            warnings=warnings,
+            subject_guessed=left_result.subject_guessed or right_result.subject_guessed
         )
-    
+
     def extract_outer_negation(self, match: re.Match, original: str,
                                stmt_type: StatementType) -> ParseResult:
         """Extract: 'It is not the case that P' → ~P (outer negation, R2 and R3)."""
@@ -1331,6 +1339,7 @@ class FormulaParser:
             predicates=list(inner.predicates),
             confidence=round(inner.confidence * 0.95, 4),
             warnings=warnings,
+            subject_guessed=inner.subject_guessed,
         )
 
     def extract_biconditional(self, match: re.Match, original: str,
@@ -1353,6 +1362,7 @@ class FormulaParser:
             predicates=list(dict.fromkeys(left.predicates + right.predicates)),
             confidence=round(min(left.confidence, right.confidence) * 0.9, 4),
             warnings=warnings,
+            subject_guessed=left.subject_guessed or right.subject_guessed,
         )
 
     def extract_reported(self, match: re.Match, original: str,
@@ -1383,6 +1393,7 @@ class FormulaParser:
             predicates=["Reports"] + list(content.predicates),
             confidence=round(content.confidence * 0.9, 4),
             warnings=warnings,
+            subject_guessed=content.subject_guessed,
         )
 
     def extract_property_query(self, match: re.Match, original: str,
@@ -1444,7 +1455,8 @@ class FormulaParser:
                     subjects=[subject],
                     predicates=[predicate],
                     confidence=0.3,
-                    warnings=["No pattern matched; using fallback parsing"]
+                    warnings=["No pattern matched; using fallback parsing"],
+                    subject_guessed=True
                 )
         if not allow_guess:
             return None

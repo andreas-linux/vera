@@ -328,3 +328,72 @@ def test_according_to_split_candidates():
         ("University of Otago Ernest", "Rutherford"),
     ]
     assert FormulaParser().uncommaed_reported_splits("Aspirin is listed.") is None
+
+
+# --- Guessed subjects are marked (Q-008, V-081); no outcome changes ----------
+
+@pytest.mark.parametrize("text,subjects", [
+    # whole sentence: no pattern matched
+    ("Zarkonite glows faintly under ultraviolet light.", ["zarkonite"]),
+    # reduced main clause after an edge reduction
+    ("Certainly, Zarkonite glows faintly.", ["zarkonite"]),
+    # a guessed part carries into a compound
+    ("It is not the case that Zarkonite glows faintly.", ["zarkonite"]),
+    ("Marie Curie states that Zarkonite glows faintly.", ["marie curie", "zarkonite"]),
+])
+def test_fallback_subject_is_marked_guessed(text, subjects):
+    r = FormulaParser().parse(text)
+    assert r.subject_guessed is True
+    assert sorted(r.subjects) == sorted(subjects)
+    assert r.to_dict()["subject_guessed"] is True
+
+
+@pytest.mark.parametrize("text", [
+    "Aspirin is an analgesic.",
+    "Marie Curie states that Aspirin is an analgesic.",
+    "If Zeus exists, then Aspirin is an analgesic.",
+    "All swans are white.",
+])
+def test_matched_subject_is_not_marked_guessed(text):
+    # Must NOT change: a pattern found the subject, so the flag stays false.
+    r = FormulaParser().parse(text)
+    assert r.subject_guessed is False
+    assert r.to_dict()["subject_guessed"] is False
+
+
+def test_guessed_flag_reaches_pipeline_cli_and_mcp(capsys, monkeypatch):
+    import json
+    monkeypatch.delenv("VERA_DB", raising=False)
+    from vera.cli import main
+    from vera.mcp_server import VeraTools
+
+    p = VERAPipeline()
+    guessed = p.run("Zarkonite glows faintly under ultraviolet light.")
+    plain = p.run("Zarkonite is a rare mineral.")
+    p.close()
+    assert guessed.subject_guessed is True and guessed.to_dict()["subject_guessed"] is True
+    assert plain.subject_guessed is False and plain.to_dict()["subject_guessed"] is False
+    # The flag is information only: both are refused as before.
+    assert guessed.outcome is VerificationOutcome.REFUSAL
+    assert plain.outcome is VerificationOutcome.REFUSAL
+
+    main(["check", "Zarkonite glows faintly under ultraviolet light.", "--json"])
+    assert json.loads(capsys.readouterr().out)["subject_guessed"] is True
+    main(["check", "Aspirin is an analgesic.", "--json"])
+    assert json.loads(capsys.readouterr().out)["subject_guessed"] is False
+
+    t = VeraTools()
+    try:
+        assert t.check_statement("Zarkonite glows faintly under ultraviolet light.")["subject_guessed"] is True
+        assert t.check_statement("Aspirin is an analgesic.")["subject_guessed"] is False
+    finally:
+        t.close()
+
+
+def test_parse_failure_is_not_guessed():
+    # No subject was produced, so nothing was guessed.
+    p = VERAPipeline()
+    try:
+        assert p.run("???").subject_guessed is False
+    finally:
+        p.close()

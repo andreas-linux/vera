@@ -111,6 +111,10 @@ class VerifiedResponse:
     # source was cited, not that the claim can be checked against it.
     evidence_basis: Optional[str] = None
     named_only_subjects: List[str] = field(default_factory=list)
+    # True when the parser took the subject from its fallback guess (no
+    # pattern matched), on the whole sentence or a reduced main clause
+    # (V-081). Information for the caller; the outcome does not depend on it.
+    subject_guessed: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -119,6 +123,7 @@ class VerifiedResponse:
             "outcome": self.outcome.value,
             "characteristic": self.characteristic,
             "subjects": self.subjects,
+            "subject_guessed": self.subject_guessed,
             "unchecked_entity_candidates": self.unchecked_entity_candidates,
             "checked_entity_candidates": self.checked_entity_candidates,
             "strict": self.strict,
@@ -472,6 +477,7 @@ class VERAPipeline:
                 summary=summary,
                 processing_time_ms=round(elapsed, 2),
                 unchecked_entity_candidates=candidates,
+                subject_guessed=parse_result.subject_guessed,
             )
 
         # ----------------------------------------------------------------
@@ -677,6 +683,7 @@ class VERAPipeline:
             strict=strict,
             evidence_basis=evidence_basis,
             named_only_subjects=named_only,
+            subject_guessed=parse_result.subject_guessed,
         )
 
     def close(self) -> None:
