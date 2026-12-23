@@ -17,7 +17,8 @@ Ported from the throwaway Q-007 spike (05_spikes/q007_subject_extraction/,
 functions tokenise and name_spans), with its word lists. Not imported from
 there. Added to the spike's function words: "both", "such", "another",
 "whether" (a sentence-initial "Both the X and the Y ..." was read as a name,
-C005 P078).
+C005 P078), and the quantifier openers of L-36 to L-38 ("exactly", "fewer",
+"almost", "nearly").
 """
 import re
 from typing import Iterable, List, Sequence, Tuple
@@ -29,6 +30,7 @@ of to as about against between among through across along around near outside in
 if unless when whenever while whereas although though because so then and or but nor neither either
 not no never only all every each some most few many several any none nobody everyone everybody
 both such another whether
+exactly fewer almost nearly
 according contrary despite notwithstanding unlike like measured having citing given following
 based compared seen viewed written published listed taken known called named
 is are was were be been being has have had do does did will would can could may might must shall should
@@ -83,12 +85,20 @@ def name_spans(toks: Sequence[str], lex: Sequence[Sequence[str]]) -> List[Tuple[
     spans: List[Tuple[int, int]] = []
     low = [t.lower() for t in toks]
     lex_low = [[x.lower() for x in lt] for lt in lex]
+
+    def acronyms_match(lt: Sequence[str], i: int) -> bool:
+        # An acronym in the corpus ("WHO") matches only the same capitals in
+        # the text: the pronoun "who" is not the organisation (fix run, 23 Dec
+        # 2026; strict mode looked "who" up and so let a sentence that names
+        # nothing pass, C007 P119).
+        return all(not (x.isupper() and len(x) > 1) or toks[i + j] == x for j, x in enumerate(lt))
+
     for i in range(n):
         if taken[i]:
             continue
-        for lt in lex_low:
+        for lt, orig in zip(lex_low, lex):
             k = len(lt)
-            if low[i:i + k] == lt and not any(taken[i:i + k]):
+            if low[i:i + k] == lt and not any(taken[i:i + k]) and acronyms_match(orig, i):
                 spans.append((i, i + k))
                 for j in range(i, i + k):
                     taken[j] = True

@@ -1115,3 +1115,212 @@ def test_coordinated_predicate_names_on_the_right_are_checked(cond_pipeline):
     # The shared subject exists, but a name in the second predicate does not.
     text = "The Royal Society met in London and visited Hogwarts."
     assert cond_pipeline.run(text).outcome is VerificationOutcome.NOT_EXISTS
+
+
+# --- Fix run after C008 (Q-001, V-088 and V-094) ----------------------------
+
+# V-088, C008 P101: "never" after a comma clause between subject and verb.
+# The comma-clause reduction lost the capitals, so the universal rule read the
+# name as a class (n) and nothing was checked.
+@pytest.mark.parametrize("text,subject", [
+    ("Gandalf, who visits Rivendell in the story, never enters Hogwarts.", "gandalf"),
+    ("Gandalf, a wizard of the north, never enters Hogwarts.", "gandalf"),
+    ("Gandalf, whom Frodo trusts, would never enter Hogwarts.", "gandalf"),
+    ("Marie Curie, who lived in Paris, has never visited Kelmarch.", "marie curie"),
+    ("The wizard, who visits Rivendell, never enters Hogwarts.", "wizard"),
+])
+def test_never_after_comma_clause_is_inner_negation(text, subject):
+    r, c = run(text)
+    assert c == "e" and r.subjects == [subject]
+
+
+def test_comma_clause_names_are_candidates():
+    # The names of the removed clause are still looked up (L-13: the clause's
+    # names are checked too).
+    r = FormulaParser().parse("Gandalf, who visits Rivendell in the story, never enters Hogwarts.")
+    assert set(r.entity_candidates) == {"Rivendell", "Hogwarts"}
+
+
+def test_comma_clause_without_never_unchanged():
+    # Must NOT change: the reduction of a copular sentence reads as before.
+    r, c = run("Aspirin, discovered in 1897, is an analgesic.")
+    assert c == "e" and r.subjects == ["aspirin"]
+
+
+@pytest.fixture
+def c008_pipeline():
+    p = VERAPipeline(seed=False)
+    add = p.e_service.add_entity
+    for name, kind, status in [
+        ("Gandalf", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+        ("Rivendell", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+        ("Hogwarts", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+        ("Narnia", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+        ("Middle-earth", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+        ("Royal Society", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Isaac Newton", EntityType.PERSON, ExistenceStatus.EXISTS),
+        ("Marie Curie", EntityType.PERSON, ExistenceStatus.EXISTS),
+        ("Wellington", EntityType.PLACE, ExistenceStatus.EXISTS),
+        ("Principia Mathematica", EntityType.DOCUMENT, ExistenceStatus.EXISTS),
+        ("WHO", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+    ]:
+        add(name, kind, status, "TEST", "https://example.org/" + name.replace(" ", "-"))
+    yield p
+    p.close()
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_c008_p101_is_not_allowed(c008_pipeline, strict):
+    r = c008_pipeline.run("Gandalf, who visits Rivendell in the story, never enters Hogwarts.", strict=strict)
+    assert r.characteristic == "e"
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+# V-088 and L-10: "X does not exist <locative>" and listed subjects.
+@pytest.mark.parametrize("text,subjects", [
+    ("Rivendell, Narnia and Middle-earth do not exist anywhere on the map.",
+     {"rivendell", "narnia", "middle-earth"}),
+    ("Velmora City does not exist outside the old charts held in Wellington.", {"velmora city"}),
+    ("Sorbanthe does not exist in any laboratory record, and nor does Dravitol.",
+     {"sorbanthe", "dravitol"}),
+    ("Rivendell and Narnia do not exist.", {"rivendell", "narnia"}),
+    ("Hogwarts, strictly speaking, does not exist in the real world.", {"hogwarts"}),
+])
+def test_denial_with_locative_or_list_is_n(text, subjects):
+    r, c = run(text)
+    assert c == "n" and set(r.subjects) == subjects
+
+
+def test_denial_locative_names_are_candidates():
+    r = FormulaParser().parse("Velmora City does not exist outside the old charts held in Wellington.")
+    assert r.entity_candidates == ["Wellington"]
+
+
+@pytest.mark.parametrize("text", [
+    "Aspirin does not exist in 1850.",               # tied to a time: not taken
+    "The pharmacy does not exist in Wellington.",    # not a name
+])
+def test_denial_locative_not_taken(text):
+    # Must NOT change: these stay loaded readings.
+    assert run(text)[1] == "e"
+
+
+def test_denial_with_list_pipeline(c008_pipeline):
+    r = c008_pipeline.run("Rivendell, Narnia and Middle-earth do not exist anywhere on the map.")
+    assert r.outcome is VerificationOutcome.NO_CHECK_REQUIRED
+
+
+# L-41 (V-109): "Z did not yet exist" is a temporal predicate, loaded, Z checked.
+@pytest.mark.parametrize("text,subject", [
+    ("The Principia Mathematica did not yet exist in 1890.", "principia mathematica"),
+    ("In 1850, the Principia Mathematica did not yet exist.", "principia mathematica"),
+    ("Hogwarts did not yet exist.", "hogwarts"),
+])
+def test_did_not_yet_exist_is_loaded(text, subject):
+    r, c = run(text)
+    assert c == "e" and r.subjects == [subject]
+
+
+def test_did_not_exist_without_yet_unchanged():
+    # Must NOT change: the plain denial stays L-10.
+    assert run("Hogwarts does not exist.")[1] == "n"
+
+
+def test_not_yet_exist_checks_subject(c008_pipeline):
+    assert c008_pipeline.run("Hogwarts did not yet exist in 1890.").outcome is VerificationOutcome.NOT_EXISTS
+
+
+# L-17 (V-061): "Not all / Not every S ..." is the outer negation of the
+# universal, loaded.
+@pytest.mark.parametrize("text", [
+    "Not all swans are white.",
+    "Not every sample of Caffeine in the collection has a label.",
+    "Not all reports from Kelmarch were published.",
+])
+def test_not_all_is_loaded(text):
+    r, c = run(text)
+    assert c == "e" and r.formula is not None and str(r.formula).startswith("~∀")
+
+
+def test_every_without_not_unchanged():
+    # Must NOT change: "Every S ..." stays a universal, n.
+    assert run("Every report from Kelmarch was published.")[1] == "n"
+
+
+def test_not_all_names_nothing_is_refused(c008_pipeline):
+    # L-12: a loaded sentence that names nothing is refused, in both modes.
+    for strict in (False, True):
+        r = c008_pipeline.run("Not all students who sat the examination passed it.", strict=strict)
+        assert r.outcome is VerificationOutcome.REFUSAL
+
+
+# L-36, L-37, L-38 (V-104 to V-106).
+@pytest.mark.parametrize("text,loading", [
+    ("Exactly three letters from Isaac Newton survive in the Royal Society.", "e"),   # L-36
+    ("Fewer than ten copies of the Velmora Statute were printed.", "n"),              # L-37
+    ("Almost all boats in Wellington were painted white.", "e"),                       # L-38
+    ("Nearly all specimens of Velquorin are stored at Kelmarch.", "e"),                # L-38
+])
+def test_numeral_and_almost_all(text, loading):
+    assert run(text)[1] == loading
+
+
+def test_exactly_is_not_a_name():
+    r = FormulaParser().parse("Exactly three letters from Isaac Newton survive in the Royal Society.")
+    assert "Exactly" not in r.entity_candidates
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_exactly_pipeline_verified(c008_pipeline, strict):
+    # Strict mode must not look up the opener "Exactly" as a name.
+    r = c008_pipeline.run("Exactly three letters from Isaac Newton survive in the Royal Society.", strict=strict)
+    assert r.outcome is VerificationOutcome.VERIFIED
+
+
+def test_most_of_partitive_unchanged():
+    # Must NOT change: the partitive "Almost all of the S" is not a ruled form
+    # (queued as PART-Q1), so the quantifier rule does not take it.
+    r = FormulaParser().parse("Almost all of the boats in the harbour were painted white.")
+    assert not str(r.formula).startswith("∃")
+
+
+# L-39 (V-107) "As X notes, A" and L-40 (V-108) "A is said by X to P": reported
+# speech as L-5, source and content both checked.
+@pytest.mark.parametrize("text,subjects", [
+    ("As the Westmere Audit Office notes, Hogwarts is not listed among the registered schools.",
+     {"westmere audit office", "hogwarts"}),
+    ("Gandalf is said by the Harbourside Records Office to have visited Wellington.",
+     {"harbourside records office", "gandalf"}),
+    ("Marie Curie is said by the Royal Society to be a chemist.", {"royal society", "marie curie"}),
+])
+def test_as_notes_and_said_by_are_reported(text, subjects):
+    r, c = run(text)
+    assert c == "e" and set(r.subjects) == subjects
+    assert "Reports" in r.predicates
+
+
+def test_as_without_reporting_verb_unchanged():
+    # Must NOT change: "As X grew, ..." is not reported speech.
+    r = FormulaParser().parse("As Wellington grew, the harbour was dredged.")
+    assert "Reports" not in r.predicates
+
+
+def test_trailing_as_confirms_not_rewritten():
+    # Not named by L-39; queued (L39-Q1), so it is left as it was.
+    r = FormulaParser().parse("Zeus does not exist, as the Millbrook Standards Panel confirms.")
+    assert "Reports" not in r.predicates
+
+
+def test_said_by_pipeline(c008_pipeline):
+    r = c008_pipeline.run("Gandalf is said by the Royal Society to have visited Wellington.")
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+# Strict-mode tokeniser: a corpus acronym matches only the same capitals.
+def test_acronym_matches_only_capitals():
+    from vera.name_tokeniser import build_lexicon, find_names
+    lex = build_lexicon(["WHO", "Blue whale"])
+    assert find_names("Not all students who sat the examination passed it.", lex) == []
+    assert find_names("The WHO met in Geneva.", lex) == ["WHO", "Geneva"]
+    # Must NOT change: a sentence-case corpus name still matches in lower case.
+    assert find_names("A blue whale was seen.", lex) == ["blue whale"]
