@@ -181,6 +181,86 @@ def test_extension_rules():
     assert _sentence_case_extensions("blue", "Blue whale, it appears") == ["blue whale"]
 
 
+# --- Fronted concessive phrase: "Contrary to X, Y does not exist" (C001 P223) ---
+
+@pytest.mark.parametrize("text,subject,loading", [
+    ("Contrary to the plaque in the corridor, Hogwarts does not exist.", "hogwarts", "n"),
+    ("Despite the stories told locally over many years, Linnea Varkoss is not real.", "linnea varkoss", "n"),
+    ("In spite of the long entry in the old index, Aspirin is listed as an analgesic.", "aspirin", "e"),
+    ("Notwithstanding the remarks in the margin of the file, Wellington is a city.", "wellington", "e"),
+])
+def test_concessive_opener_is_removed(text, subject, loading):
+    r, c = run(text)
+    assert r.subjects == [subject] and c == loading
+    assert any("NOT parsed" in w for w in r.warnings)
+
+
+def test_concessive_opener_that_names_something_is_kept():
+    # Must NOT change: an opener that names an entity is not dropped, so the
+    # name is never removed from the check.
+    r, _ = run("Contrary to the report by the Royal Society, Hogwarts does not exist.")
+    assert "hogwarts" not in r.subjects or "Royal Society" in r.entity_candidates
+
+
+def test_long_ordinary_opener_is_not_removed():
+    # Must NOT change: only the concessive openers lift the three-word limit.
+    r, _ = run("As the plaque in the corridor says, Hogwarts does not exist.")
+    assert r.subjects != ["hogwarts"]
+
+
+def test_concessive_opener_pipeline_verdict_is_on_main_subject():
+    p = VERAPipeline(seed=False)
+    p.e_service.add_entity("Hogwarts", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS,
+                           "TEST", "https://example.org/Hogwarts")
+    try:
+        r = p.run("Contrary to the plaque in the corridor, Hogwarts does not exist.")
+        assert r.outcome is VerificationOutcome.NO_CHECK_REQUIRED and r.subjects == ["hogwarts"]
+        r = p.run("Contrary to the plaque in the corridor, Hogwarts does not exist.", strict=True)
+        assert r.outcome is VerificationOutcome.NOT_EXISTS and r.subjects == ["hogwarts"]
+    finally:
+        p.close()
+
+
+# --- Named subjects with a plural auxiliary: "X and Y have never P" (C001 P259) ---
+
+def test_named_subjects_have_never_is_inner_negation():
+    r, c = run("Frodo Baggins and Professor Moriarty have never appeared in the same story.")
+    assert c == "e" and r.subjects == ["frodo baggins", "professor moriarty"]
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Albert Einstein and Kate Sheppard have never been listed together.", ["albert einstein", "kate sheppard"]),
+    ("The Beatles have never performed in the hall.", ["beatles"]),
+])
+def test_named_have_never_variants(text, subjects):
+    r, c = run(text)
+    assert c == "e" and r.subjects == subjects
+
+
+@pytest.mark.parametrize("text", [
+    "Swans have never been blue.",
+    "Swans are never blue.",
+    "All birds have never been seen here.",
+])
+def test_generic_have_never_unchanged(text):
+    # Must NOT change: a lower-case or quantified subject stays with the
+    # universal rule, as before.
+    assert run(text)[1] == "n"
+
+
+def test_named_have_never_pipeline_blocks_fictional():
+    p = VERAPipeline(seed=False)
+    for name in ("Frodo Baggins", "Professor Moriarty"):
+        p.e_service.add_entity(name, EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS,
+                               "TEST", "https://example.org/" + name.replace(" ", "-"))
+    try:
+        r = p.run("Frodo Baggins and Professor Moriarty have never appeared in the same story.")
+        assert r.outcome is VerificationOutcome.NOT_EXISTS
+        assert set(r.subjects) == {"frodo baggins", "professor moriarty"}
+    finally:
+        p.close()
+
+
 # --- "According to X Y is P" without a comma (L-14, V-058) -----------------
 
 @pytest.fixture

@@ -200,6 +200,16 @@ PATTERN_RULES = [
         "extract_singular_negative",
         priority=86
     ),
+    # "X and Y have never P", "X have never P" (C001 P259): the plural
+    # auxiliary with a named subject is the same inner negation. Only a
+    # subject that is a name is taken; "Swans have never ..." stays with
+    # the universal rule above.
+    PatternRule(
+        r"^(?:the\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*?)\s+(?:have|do|are)\s+never\s+(?:been\s+)?(?:a\s+|an\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*)$",
+        StatementType.SINGULAR_NEGATIVE,
+        "extract_named_never",
+        priority=86
+    ),
     # Quantified statements with a verb other than the copula ("Every
     # archive contains ...", "No cities appear ...", "Some streams reach
     # ..."). The class is the first word; the loading does not depend on
@@ -712,7 +722,12 @@ class FormulaParser:
             names_something = any(w[:1].isupper() for w in words[1:])
             first_is_name = len(words) == 1 and words[0].lower() not in self._ADVERBIAL_OPENERS \
                 and not words[0].lower().endswith("ly")
-            if len(words) <= 3 and not names_something and not first_is_name:
+            # A fronted concessive phrase ("Contrary to the plaque in the
+            # corridor, ...", "Despite the stories told locally, ...") is an
+            # adverbial of any length. It is removed only when it names
+            # nothing, so no entity leaves the check (Block 3c, C001 P223).
+            concessive = self._CONCESSIVE_OPENER.match(lead) is not None
+            if (len(words) <= 3 or concessive) and not names_something and not first_is_name:
                 yield m.group(2), lead, "leading adverbial"
         m = self._TRAILING_CLAUSE.match(normalized)
         if m:
@@ -720,6 +735,8 @@ class FormulaParser:
 
     # Single words that open a sentence as an adverbial without ending in -ly.
     _ADVERBIAL_OPENERS = {"indeed", "however", "moreover", "today", "now", "then", "thus", "hence", "still", "yet"}
+    # Concessive openers that introduce an adverbial phrase, not a clause.
+    _CONCESSIVE_OPENER = re.compile(r"^(?:contrary\s+to|despite|in\s+spite\s+of|notwithstanding)\s+\S")
 
     def _refine_subjects(self, result: 'ParseResult') -> None:
         """
@@ -733,6 +750,21 @@ class FormulaParser:
         refined; compound formulas are left as parsed.
         """
         formula = result.formula
+        if (isinstance(formula, InnerNegation) and isinstance(formula.operand, Predicate)
+                and len(result.subjects) == 1 and " and " in f" {result.subjects[0]} "):
+            # "X and Y have never P" (C001 P259): the denial holds of each
+            # conjunct, ~P(x) & ~P(y), each an inner negation (L-1, L-13).
+            name = formula.operand.name
+            parts = [self._to_subject_name(p) for p in re.split(r"\s+and\s+", result.subjects[0])]
+            parts = [p for p in parts if p]
+            if len(parts) >= 2:
+                conj: Formula = InnerNegation(Predicate(name, [parts[0]]))
+                for part in parts[1:]:
+                    conj = Conjunction(conj, InnerNegation(Predicate(name, [part])))
+                result.formula = conj
+                result.subjects = parts
+                result.statement_type = StatementType.CONJUNCTION
+            return
         if not isinstance(formula, Predicate) or len(result.subjects) != 1:
             return
         subject = result.subjects[0]
@@ -787,7 +819,7 @@ class FormulaParser:
         "after", "before", "when", "where", "because", "indeed", "moreover",
         "today", "now", "thus", "hence", "still", "yet", "certainly", "clearly",
         "historically", "in", "on", "at", "by", "for", "from", "with", "as",
-        "having", "being",
+        "having", "being", "contrary", "despite", "notwithstanding",
     } | set(_ADVERB_OPENERS)
 
     def _name_runs(self, original: str) -> List[str]:
@@ -1102,6 +1134,28 @@ class FormulaParser:
             confidence=0.85
         )
     
+    def extract_named_never(self, match: re.Match, original: str,
+                            stmt_type: StatementType) -> ParseResult:
+        """
+        'X and Y have never P': inner negation over named subjects (L-13).
+        Without the original capitals, or when the subject is not a name,
+        the sentence is left to the universal rule.
+        """
+        if self._cased_current is None:
+            return self._no_match(original)
+        words = self._g(match, 1).split()
+        quantifiers = {"each", "most", "few", "many", "several", "neither", "none", "only"}
+        if words[0].lower() in self._CANDIDATE_STOPWORDS | self._OPENERS | quantifiers:
+            return self._no_match(original)
+        content = [w for w in words if w.lower() not in self._NAME_PARTICLES | {"and"}]
+        if not content or not all(w[:1].isupper() for w in content):
+            return self._no_match(original)
+        # A capital at the start of the sentence proves nothing ("Swans have
+        # never been blue"); a name needs a capital somewhere else as well.
+        if match.start(1) == 0 and not any(w[:1].isupper() for w in words[1:]):
+            return self._no_match(original)
+        return self.extract_singular_negative(match, original, stmt_type)
+
     def extract_conditional(self, match: re.Match, original: str,
                             stmt_type: StatementType) -> ParseResult:
         """Extract: 'If P then Q' → P ⊃ Q (recursively parsed)"""
