@@ -493,6 +493,22 @@ class VERAPipeline:
         # ("All S are P") has class terms as subjects, not entities; those
         # are never looked up.
         quantified = parse_result.statement_type.name.startswith(("UNIVERSAL", "PARTICULAR"))
+        # Class terms of a loaded quantified clause ("Some S ...", "Most S
+        # ...", L-20, L-34; also inside a compound such as "It is not the case
+        # that every S ..."): the parser lists the class both as a subject and
+        # as a predicate. A class is not an entity, so the corpus not knowing
+        # it is no reason to refuse, provided the sentence names something
+        # that is looked up (below). Names that the class term hid from the
+        # candidate detector ("scientists at CERN") are detected again here.
+        class_terms: List[str] = []
+        if characteristic == Characteristic.E:
+            preds = set(parse_result.predicates)
+            class_terms = [s for s in subjects if s in preds]
+            if class_terms:
+                rest = [s for s in subjects if s not in class_terms]
+                for c in self.parser._detect_entity_candidates(parse_query, rest):
+                    if c.lower() not in subjects_lc and c not in candidates:
+                        candidates.append(c)
         targets = ([] if (quantified and characteristic == Characteristic.N) else list(subjects)) + list(candidates)
         checked_candidates = list(candidates)
         tokeniser_names: List[str] = []
@@ -562,6 +578,26 @@ class VERAPipeline:
                 unverified.append(subject)
             elif e_result.existence_status == ExistenceStatus.NOT_EXISTS:
                 nonexistent.append(subject)
+
+        named_targets = [t for t in targets if t not in class_terms]
+        class_unknown = [u for u in unverified if u in class_terms]
+        if class_unknown and named_targets:
+            # Every name in the sentence was looked up; the class term alone
+            # is unknown to the corpus. It is not an entity, so it does not
+            # make the statement refused. With no name at all to check
+            # (named_targets empty) the refusal stands (fail closed, L-12).
+            unverified = [u for u in unverified if u not in class_terms]
+            existence_results = [r for r in existence_results
+                                 if not (r.entity_name.strip() in class_unknown
+                                         and r.existence_status == ExistenceStatus.UNKNOWN)]
+            audit.append(AuditStep(
+                step_number=step,
+                layer="VERAPipeline",
+                action="Class terms of a quantified clause are not entities (L-20, L-34)",
+                input_value=f"Class terms unknown to the corpus: {class_unknown}",
+                output_value=f"Not counted as unverified; names looked up: {named_targets}",
+                rule_applied="L-20 'Most/Many/Few S' loaded like 'Some S'; the class is not an entity",
+            ))
 
         evidence_basis, named_only = _evidence_basis(existence_results)
 

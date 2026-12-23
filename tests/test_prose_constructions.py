@@ -1048,6 +1048,69 @@ def test_conjunct_with_its_own_subject_unchanged(text, subjects):
     assert set(run(text)[0].subjects) == subjects
 
 
+@pytest.mark.parametrize("text,some_text", [
+    ("Most visitors to Velmora arrive by ferry.", "Some visitors to Velmora arrive by ferry."),
+    ("Few copies of the Brask Memorandum survive.", "Some copies of the Brask Memorandum survive."),
+    ("Many maps of Orvik show the coast.", "Some maps of Orvik show the coast."),
+    ("Several archives hold the Brask Memorandum.", "Some archives hold the Brask Memorandum."),
+])
+def test_most_many_few_read_like_some(text, some_text):
+    # L-20: loaded like "Some S are P", through the same rule.
+    r, c = run(text)
+    assert c == "e" and r.statement_type.name == "PARTICULAR_AFFIRMATIVE"
+    assert str(r.formula) == str(run(some_text)[0].formula)
+    assert not ({"Most", "Few", "Many", "Several"} & set(r.entity_candidates))
+
+
+@pytest.mark.parametrize("text", [
+    "Many of the maps of Orvik show the coast.",   # "of": the class is not the next word
+    "Most Velmora residents arrive by ferry.",      # a name after the quantifier
+])
+def test_quantifier_rule_leaves_other_shapes(text):
+    # Must NOT change: not read as "Q S ..." with S the next word.
+    r, _ = run(text)
+    assert r.statement_type.name != "PARTICULAR_AFFIRMATIVE"
+
+
+@pytest.fixture
+def quant_pipeline():
+    p = VERAPipeline(seed=False)
+    add = p.e_service.add_entity
+    for name, kind, status in [
+        ("Royal Society", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("CERN", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Hogwarts", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+    ]:
+        add(name, kind, status, "TEST", "https://example.org/" + name.replace(" ", "-"))
+    yield p
+    p.close()
+
+
+@pytest.mark.parametrize("text", [
+    "Most letters to the Royal Society were answered.",
+    "Some maps were deposited with the Royal Society.",
+    "At least five scientists at CERN have written to the Royal Society.",
+    "Few visitors to CERN stay overnight.",
+    "It is not the case that every report is held by the Royal Society.",
+])
+def test_quantified_with_known_names_is_verified(quant_pipeline, text):
+    # The class term is not an entity; every name in the sentence is checked.
+    r = quant_pipeline.run(text)
+    assert r.outcome is VerificationOutcome.VERIFIED
+
+
+@pytest.mark.parametrize("text,outcome", [
+    ("Most letters to Hogwarts were answered.", VerificationOutcome.NOT_EXISTS),
+    ("At least five scientists at Zorvak wrote to the Royal Society.", VerificationOutcome.REFUSAL),
+    ("Few visitors to Zorvak stay overnight.", VerificationOutcome.REFUSAL),
+    ("Some maps are old.", VerificationOutcome.REFUSAL),   # names nothing: refusal stands
+])
+def test_quantified_still_blocks_unknown_or_missing_names(quant_pipeline, text, outcome):
+    # Must NOT change to an allow: an unknown or fictional name blocks, and a
+    # sentence that names nothing is still refused (fail closed, L-12).
+    assert quant_pipeline.run(text).outcome is outcome
+
+
 def test_coordinated_predicate_names_on_the_right_are_checked(cond_pipeline):
     # The shared subject exists, but a name in the second predicate does not.
     text = "The Royal Society met in London and visited Hogwarts."

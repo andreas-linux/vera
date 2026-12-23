@@ -315,6 +315,15 @@ PATTERN_RULES = [
         "extract_quantified_generic",
         priority=79
     ),
+    # "Most/Many/Few/Several S ..." (ruling L-20, V-064): loaded like "Some
+    # S ...", and read through the same rule. "Many of the S ..." is left
+    # alone (the class is not the word after the quantifier). Q-001, V-094.
+    PatternRule(
+        r"^(?:most|many|few|several)\s+(?!of\b)(\w+)\s+(.+)$",
+        StatementType.PARTICULAR_AFFIRMATIVE,
+        "extract_quantified_generic",
+        priority=79
+    ),
     # "Although A, B": both clauses are asserted.
     PatternRule(
         r"^(?:although|though|while|whereas)\s+(.+?),\s+(.+)$",
@@ -549,6 +558,9 @@ class FormulaParser:
         "it", "this", "that", "these", "those", "i", "not", "then",
         # Openers of the forms added in Q-001 items 1, 2 and 4.
         "neither", "nor", "nobody", "unless", "provided", "providing",
+        # Quantifiers of L-20 and L-34 (sentence-initial capital only).
+        "most", "many", "few", "several", "two", "three", "four", "five", "six", "seven",
+        "eight", "nine", "ten", "eleven", "twelve", "twenty", "hundred",
     }
 
     def _clean_subject_token(self, token: str) -> str:
