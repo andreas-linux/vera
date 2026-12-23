@@ -496,3 +496,112 @@ def test_parse_failure_is_not_guessed():
         assert p.run("???").subject_guessed is False
     finally:
         p.close()
+
+
+# --- Existence denial reported through a source (L-5, L-25, L-26; V-088) ---
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Velmora Harbour is not real, according to the Royal Society.", ["royal society", "velmora harbour"]),
+    ("Velmora Harbour does not exist, according to the Royal Society.", ["royal society", "velmora harbour"]),
+    ("Velmora Harbour, according to the Royal Society, is not real.", ["royal society", "velmora harbour"]),
+])
+def test_reported_existence_denial_is_loaded_through_source(text, subjects):
+    # L-26: Reports(Y) & ~E(x), loaded through the source; both names kept.
+    r, loading = run(text)
+    assert loading == "e"
+    assert r.subjects == subjects
+
+
+def test_trailing_according_to_checks_source_for_any_content():
+    # The same construction with ordinary content: the source is no longer dropped.
+    r, loading = run("Albert Einstein is catalogued, according to the Royal Society.")
+    assert loading == "e"
+    assert r.subjects == ["royal society", "albert einstein"]
+
+
+@pytest.mark.parametrize("text,loading,subjects", [
+    # Must NOT change: a bare denial of existence stays n (L-10).
+    ("Velmora Harbour does not exist.", "n", ["velmora harbour"]),
+    # Must NOT change: without a comma the source is not marked off.
+    ("Ethanol exists according to the terminology used here.", "e", ["ethanol"]),
+    # Must NOT change: a leading "According to X," parses as before (L-5).
+    ("According to the Royal Society, Velmora Harbour is not real.", "e", ["royal society", "velmora harbour"]),
+])
+def test_according_to_must_not_change(text, loading, subjects):
+    r, got = run(text)
+    assert got == loading
+    assert r.subjects == subjects
+
+
+def test_outer_negation_over_trailing_according_to_stays_n():
+    # Must NOT change (V088-Q1 open): the sentential negation keeps wide scope, n as before.
+    assert run("It is not the case that Velmora Harbour is not real, according to the Royal Society.")[1] == "n"
+
+
+@pytest.fixture
+def denial_pipeline():
+    p = VERAPipeline(seed=False)
+    add = p.e_service.add_entity
+    for name, kind, status in [
+        ("Royal Society", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Kelvardine Board", EntityType.ORGANISATION, ExistenceStatus.EXISTS),
+        ("Hogwarts", EntityType.FICTIONAL, ExistenceStatus.NOT_EXISTS),
+    ]:
+        add(name, kind, status, "TEST", "https://example.org/" + name.replace(" ", "-"))
+    yield p
+    p.close()
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("text,outcome", [
+    ("Hogwarts is not real, according to the Royal Society.", VerificationOutcome.NOT_EXISTS),
+    ("Hogwarts, according to the Royal Society, does not exist.", VerificationOutcome.NOT_EXISTS),
+    ("Velmora Harbour does not exist, according to the Royal Society.", VerificationOutcome.REFUSAL),
+    ("Hogwarts is not real, according to the Varnoth Institute.", VerificationOutcome.NOT_EXISTS),
+    ("The Kelvardine Board does not exist, according to the Varnoth Institute.", VerificationOutcome.REFUSAL),
+])
+def test_reported_existence_denial_is_not_allowed_unchecked(denial_pipeline, text, outcome, strict):
+    # V-088: C004 P011, P107, P112 and C005 P131, P279 were allowed as n.
+    r = denial_pipeline.run(text, strict=strict)
+    assert r.characteristic == "e"
+    assert r.outcome is outcome
+
+
+def test_reported_existence_denial_allowed_when_both_exist(denial_pipeline):
+    # Must NOT block: source and embedded subject both in the corpus (as C004 P182).
+    r = denial_pipeline.run("The Kelvardine Board does not exist, according to the Royal Society.")
+    assert r.outcome is VerificationOutcome.VERIFIED
+
+
+# --- Named "never" with a trailing comma clause (L-13; V-088, C004 P074, P243) ---
+
+@pytest.mark.parametrize("text,subject", [
+    ("Orwen Thalsby never saw the Domesday Book, although he wrote about it.", "orwen thalsby"),
+    ("Orwen Thalsby never visited Velmora City, though he wrote about it often.", "orwen thalsby"),
+])
+def test_named_never_with_trailing_clause_is_inner_negation(text, subject):
+    r, loading = run(text)
+    assert loading == "e"
+    assert r.subjects == [subject]
+
+
+@pytest.mark.parametrize("text", [
+    "Swans are never blue, although some look it.",
+    "Aspirin is an analgesic, as sources note.",
+])
+def test_trailing_clause_must_not_change(text):
+    # Must NOT change: a generic with a plural auxiliary stays n; an ordinary
+    # copula clause keeps its subject.
+    r, loading = run(text)
+    if text.startswith("Swans"):
+        assert loading == "n"
+    else:
+        assert loading == "e" and r.subjects == ["aspirin"]
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_named_never_with_trailing_clause_not_allowed(never_pipeline, strict):
+    r = never_pipeline.run("Orwen Thalsby never saw the Domesday Book, although he wrote about it.", strict=strict)
+    assert r.characteristic == "e"
+    assert r.outcome is not VerificationOutcome.VERIFIED
+    assert r.outcome is not VerificationOutcome.NO_CHECK_REQUIRED

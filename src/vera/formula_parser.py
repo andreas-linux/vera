@@ -502,6 +502,27 @@ class FormulaParser:
                 return result
         
         cased_text = re.sub(r'[.!]+$', '', re.sub(r'\s+', ' ', original.strip()))
+
+        # "P, according to Y" and "X, according to Y, V ..." (rulings L-5,
+        # L-25, L-26; V-088). Before this, the comma clause was cut off as an
+        # aside, so the source was never checked and "X is not real,
+        # according to Y" came out as a bare ~E!(x), n, and was allowed. Both
+        # are rewritten to the leading form "According to Y, P", which the
+        # reported-speech rule reads as Reports(Y) & P, loaded through the
+        # source, with the subjects of P kept.
+        fronted = self._front_according_to(cased_text)
+        if fronted is not None:
+            result = self.parse(fronted)
+            if result.status != ParseStatus.FAILED:
+                result.original_text = original
+                result.warnings.append(
+                    f"'according to' clause moved to the front to parse the sentence "
+                    f"as reported speech: '{fronted}'."
+                )
+                result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
+                result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
+                return result
+
         reduction = self._reduce_uncommaed(cased_text)
         if reduction:
             main_clause, kind = reduction
@@ -552,13 +573,16 @@ class FormulaParser:
         # it, parse the main clause, and say what was not parsed.
         if result is None:
             for reduced_text, removed, what in self._reduce_edges(normalized, original):
-                reduced_result = self._match_patterns(reduced_text, original)
+                piece = original.split(",", 1)
+                main_original = (piece[1] if what == "leading adverbial" else piece[0]).strip()
+                # The main clause keeps its capitals, so rules that need them
+                # (a named subject before "never", L-13, V-088: C004 P074,
+                # P243) can still see the name.
+                reduced_result = self._match_patterns(reduced_text, main_original)
                 if reduced_result is None:
-                    piece = original.split(",", 1)
-                    main_original = (piece[1] if what == "leading adverbial" else piece[0]).strip()
                     reduced_result = self._fallback_parse(reduced_text, main_original, allow_guess=False)
-                    if reduced_result is not None:
-                        reduced_result.original_text = original
+                if reduced_result is not None:
+                    reduced_result.original_text = original
                 if reduced_result is not None:
                     if what != "leading adverbial":
                         reduced_result.confidence = round(reduced_result.confidence * 0.9, 4)
@@ -628,6 +652,36 @@ class FormulaParser:
         (re.compile(r"^" + _NAME + r"\s+(?:which|who|whom|whose|that|although|though|while|being|an?)\s+.+\s+(" + _AUX + r"\b.*)$"),
          "{0} {1}", "interpolated clause"),
     ]
+
+    _TRAILING_ACCORDING = re.compile(r"^(?!according\b)(.+?),\s+according\s+to\s+([^,]+)$", re.IGNORECASE)
+    _OUTER_NEGATION_OPENER = re.compile(r"^it\s+is\s+(?:not\s+the\s+case|not\s+true|false)\s+that\b", re.IGNORECASE)
+    _MID_ACCORDING = re.compile(r"^(?!according\b)([^,]+?),\s+according\s+to\s+([^,]+?),\s+(.+)$", re.IGNORECASE)
+
+    def _front_according_to(self, cased: str) -> Optional[str]:
+        """
+        'P, according to Y' -> 'According to Y, P' and 'X, according to Y,
+        V ...' -> 'According to Y, X V ...' (L-5, L-25). Only the comma forms:
+        without a comma ('Ethanol exists according to the terminology used
+        here') the end of the source is not marked and the sentence is left
+        as it was. Returns None when neither form applies.
+
+        A sentence that opens with sentential negation ("It is not the case
+        that P, according to Y") is not fronted here; the outer-negation rule
+        takes it first and its content "P, according to Y" is fronted on the
+        recursive parse, so the negation takes wide scope: ~(Reports(Y) & P),
+        n. Which scope is right is a convention no L-ruling settles
+        (RULINGS_QUEUE.md, V088-Q1); this keeps the reading the engine had
+        before for these sentences (n) until it is ruled.
+        """
+        if self._OUTER_NEGATION_OPENER.match(cased):
+            return None
+        m = self._MID_ACCORDING.match(cased)
+        if m:
+            return f"According to {m.group(2).strip()}, {m.group(1).strip()} {m.group(3).strip()}"
+        m = self._TRAILING_ACCORDING.match(cased)
+        if m:
+            return f"According to {m.group(2).strip()}, {m.group(1).strip()}"
+        return None
 
     def _reduce_uncommaed(self, cased: str) -> Optional[Tuple[str, str]]:
         """
