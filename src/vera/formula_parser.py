@@ -165,6 +165,16 @@ PATTERN_RULES = [
         "extract_existence_denial_called",
         priority=103
     ),
+    # "There is no X in/on Y" with a named X (ruling L-43, V-112): existence
+    # denial as L-19, ~E!(x), n. The extractor takes only a capitalised name
+    # directly after "no", followed by nothing or by a place phrase; present
+    # tense only, and nothing that ties it to a time.
+    PatternRule(
+        r"^there\s+(?:is|are|exists?)\s+no\s+(.+)$",
+        StatementType.SINGULAR_NEGATIVE,
+        "extract_existence_denial_named",
+        priority=102
+    ),
     # "X exists only in fiction" (ruling L-30, V-080): ~E!(x), n, as
     # "X does not exist" (L-10). Only nouns that name fictional status, so
     # "X exists only in Wellington" (a place) is not taken. Q-001, C007 P292.
@@ -277,6 +287,19 @@ PATTERN_RULES = [
         StatementType.CONJUNCTION,
         "extract_neither_nor",
         priority=89
+    ),
+    # Partitives "Most of the S ...", "Eight of the S ...", "Almost all of the
+    # S ..." (ruling L-44, V-113): read as the plain quantifier ("Most S
+    # ..."); the class term is not an entity and L-31 does not apply under a
+    # quantifier. A numeral after "the" ("Two of the three clocks") and
+    # "One of the" are not ruled forms and are left alone.
+    PatternRule(
+        r"^((?:most|many|few|several|some|all|each|none|almost\s+all|nearly\s+all|"
+        r"(?:at\s+least|at\s+most|exactly|fewer\s+than|no\s+more\s+than)\s+" + _NUMERAL + r"|"
+        + _NUMERAL + r"))\s+of\s+the\s+(?!" + _NUMERAL + r"\b)(\w.+)$",
+        StatementType.PARTICULAR_AFFIRMATIVE,
+        "extract_partitive",
+        priority=97
     ),
     # Numeral quantifiers (ruling L-34, V-093; Q-001 item 3). "At most n S
     # ...", "No more than n S ...": not loaded. "At least n S ...", "Twelve S
@@ -427,8 +450,12 @@ PATTERN_RULES = [
     # P279): ~E!(x) for each name, n. The trailing locative is not parsed;
     # names in it are entity candidates. Present tense only, and nothing
     # that ties the denial to a time ("did not yet exist" is L-41).
+    # "X does not exist as a N, a M or a K (...)" (L-10; V-088, C009 P164,
+    # P240): the "as" phrase is a list of noun phrases, so commas inside it
+    # are allowed when the next piece starts with an article or "as".
     PatternRule(
-        r"^(?:the\s+)?([^;:]+?)\s+(?:does|do)\s+not\s+exist(?:\s+((?:in|on|outside|anywhere|beyond|within|at|among|except|apart)\b[^,;:]*))?$",
+        r"^(?:the\s+)?([^;:]+?)\s+(?:does|do)\s+not\s+exist(?:\s+((?:in|on|outside|anywhere|beyond|within|at|among|except|apart)\b[^,;:]*"
+        r"|as\s+[^,;:]+(?:,\s+(?:(?:or|nor)\s+)?(?:a|an|as)\s+[^,;:]+)*))?$",
         StatementType.SINGULAR_NEGATIVE,
         "extract_denial_locative",
         priority=102
@@ -1710,6 +1737,43 @@ class FormulaParser:
                            statement_type=stmt_type, original_text=original, subjects=[name],
                            predicates=["E!"], confidence=0.85, warnings=warnings)
 
+    # What may follow the name in "There is no X ..." (L-43): a place phrase.
+    _NAMED_DENIAL_REST = re.compile(
+        r"^(?:(?:in|on|at|within|inside|among|across|anywhere|beyond|outside)\b[^,;:]*)?$")
+
+    def extract_existence_denial_named(self, match: re.Match, original: str,
+                                       stmt_type: StatementType) -> 'ParseResult':
+        """
+        'There is no X in/on Y' with a named X (ruling L-43, V-112): ~E!(x),
+        not loaded, as L-19. X is the capitalised name run directly after
+        'no'. Left alone when X is not a name ('There is no bridge ...'), when
+        a lower-case noun follows the name ('There is no Royal Society report
+        ...'), when a clause or a time word follows, or when the place phrase
+        holds a verb or clause word. The place phrase is not parsed; names in
+        it are entity candidates.
+        """
+        if self._cased_current is None:
+            return self._no_match(original)
+        tail = self._g(match, 1).strip()
+        m = self._LEADING_NAME.match(tail)
+        if not m:
+            return self._no_match(original)
+        raw_name = m.group(1).strip()
+        if raw_name.lower().startswith("the "):
+            return self._no_match(original)
+        name = self._to_subject_name(raw_name.strip("\"'“”‘’.!?").lower())
+        if not name or name in self._CANDIDATE_STOPWORDS:
+            return self._no_match(original)
+        rest = tail[m.end():].strip()
+        if (not self._NAMED_DENIAL_REST.match(rest.lower()) or self._TIME_WORDS.search(rest.lower())
+                or self._AS_TAIL_CLAUSE.search(rest.lower())):
+            return self._no_match(original)
+        warnings = [f"Words after the name ('{rest}') were not parsed; names in them are "
+                    f"entity candidates."] if rest else []
+        return ParseResult(status=ParseStatus.SUCCESS, formula=Negation(Predicate("E!", [name])),
+                           statement_type=stmt_type, original_text=original, subjects=[name],
+                           predicates=["E!"], confidence=0.85, warnings=warnings)
+
     def extract_fiction_only(self, match: re.Match, original: str,
                              stmt_type: StatementType) -> 'ParseResult':
         """
@@ -1732,6 +1796,13 @@ class FormulaParser:
         r"\d|\b(?:yet|until|till|before|after|since|when|while|then|now|today|anymore|longer|"
         r"century|centuries|decade|decades|year|years|era|period|age|time|times|day|days)\b")
 
+    # Words that show an "as" phrase after "does not exist" is more than a
+    # list of noun phrases (a finite verb, a clause or contrast word).
+    _AS_TAIL_CLAUSE = re.compile(
+        r"\b(?:is|are|was|were|be|been|has|have|had|does|do|did|will|would|can|could|should|"
+        r"may|might|must|shall|but|yet|though|although|while|whereas|which|who|whom|whose|that|"
+        r"if|unless|because|since|so|according|says?|said|states?|stated|claims?|claimed)\b")
+
     def extract_denial_locative(self, match: re.Match, original: str,
                                 stmt_type: StatementType) -> 'ParseResult':
         """
@@ -1743,14 +1814,20 @@ class FormulaParser:
         text, as _is_named_phrase checks). A single subject with no trailing
         phrase is left to the plain 'X does not exist' rule. A trailing
         phrase with a time word is left alone (L-41 reads 'did not yet exist'
-        as a temporal predicate). The trailing phrase is not parsed; names in
-        it are entity candidates.
+        as a temporal predicate). 'X does not exist as a N, a M or a K'
+        (C009 P164, P240) is the same denial; its 'as' phrase must be a list
+        of noun phrases, with no verb or clause word. The trailing phrase is
+        not parsed; names in it are entity candidates.
         """
         if self._cased_current is None:
             return self._no_match(original)
         raw = self._g(match, 1).strip()
         tail = (match.group(2) or "").strip()
         if self._CLAUSE_WORDS.search(raw.lower()) or self._TIME_WORDS.search(tail):
+            return self._no_match(original)
+        if tail.lower().startswith("as ") and self._AS_TAIL_CLAUSE.search(tail.lower()):
+            # The "as" phrase must be a list of noun phrases; a verb or a
+            # clause word there may hide a second, loaded clause.
             return self._no_match(original)
         parts = [p.strip() for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", raw) if p.strip()]
         if not tail and len(parts) < 2:
@@ -1774,6 +1851,31 @@ class FormulaParser:
                            statement_type=stmt_type if len(names) == 1 else StatementType.CONJUNCTION,
                            original_text=original, subjects=names, predicates=["E!"],
                            confidence=0.85, warnings=warnings)
+
+    def extract_partitive(self, match: re.Match, original: str,
+                          stmt_type: StatementType) -> 'ParseResult':
+        """
+        'Most of the S ...', 'Eight of the S ...', 'Almost all of the S ...'
+        (ruling L-44, V-113): read as the plain quantifier, so 'of the' is
+        dropped and the sentence parsed again ('None of the' becomes 'No').
+        The class term is not an entity, and 'the' here does not make a
+        description (L-31). Unless the plain form parses without a guessed
+        subject, the sentence is left to the other rules.
+        """
+        if self._cased_current is None:
+            return self._no_match(original)
+        quantifier = self._g(match, 1).strip()
+        rest = self._g(match, 2).strip()
+        if quantifier.lower() == "none":
+            quantifier = "No"
+        plain = quantifier[:1].upper() + quantifier[1:] + " " + rest
+        inner = self.parse(plain)
+        if inner.status == ParseStatus.FAILED or inner.formula is None or inner.subject_guessed:
+            return self._no_match(original)
+        inner.original_text = original
+        inner.warnings = list(inner.warnings) + [
+            f"Partitive read as the plain quantifier '{plain}' (L-44)."]
+        return inner
 
     def extract_not_all(self, match: re.Match, original: str,
                         stmt_type: StatementType) -> 'ParseResult':

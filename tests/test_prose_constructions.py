@@ -1063,13 +1063,20 @@ def test_most_many_few_read_like_some(text, some_text):
 
 
 @pytest.mark.parametrize("text", [
-    "Many of the maps of Orvik show the coast.",   # "of": the class is not the next word
     "Most Velmora residents arrive by ferry.",      # a name after the quantifier
 ])
 def test_quantifier_rule_leaves_other_shapes(text):
     # Must NOT change: not read as "Q S ..." with S the next word.
     r, _ = run(text)
     assert r.statement_type.name != "PARTICULAR_AFFIRMATIVE"
+
+
+def test_quantifier_rule_never_takes_of_as_the_class():
+    # "Many of the maps ...": the class is never the word "of". Until L-44
+    # (V-113) the partitive was left alone; now it is read as "Many maps ...".
+    r, _ = run("Many of the maps of Orvik show the coast.")
+    assert all(not s.lower().startswith("of") for s in r.subjects)
+    assert str(r.formula) == str(run("Many maps of Orvik show the coast.")[0].formula)
 
 
 @pytest.fixture
@@ -1277,11 +1284,50 @@ def test_exactly_pipeline_verified(c008_pipeline, strict):
     assert r.outcome is VerificationOutcome.VERIFIED
 
 
-def test_most_of_partitive_unchanged():
-    # Must NOT change: the partitive "Almost all of the S" is not a ruled form
-    # (queued as PART-Q1), so the quantifier rule does not take it.
-    r = FormulaParser().parse("Almost all of the boats in the harbour were painted white.")
-    assert not str(r.formula).startswith("∃")
+# L-44 (V-113, ruled after PART-Q1): "Most of the S", "Eight of the S",
+# "Almost all of the S" are read as the plain quantifier; the class term is not
+# an entity and L-31 does not apply under a quantifier.
+@pytest.mark.parametrize("text,plain", [
+    ("Almost all of the boats in Wellington were painted white.",
+     "Almost all boats in Wellington were painted white."),
+    ("Most of the plates in the Brask Ledger show crops.", "Most plates in the Brask Ledger show crops."),
+    ("Eight of the maps in the Brask Ledger are damaged.", "Eight maps in the Brask Ledger are damaged."),
+    ("All of the maps that were drawn by hand are stored in cool rooms.",
+     "All maps that were drawn by hand are stored in cool rooms."),
+    ("At most three of the letters from Corran Vale were archived.",
+     "At most three letters from Corran Vale were archived."),
+    ("None of the reports from Kelmarch mention Velmora.", "No reports from Kelmarch mention Velmora."),
+])
+def test_partitive_reads_as_plain_quantifier(text, plain):
+    r, c = run(text)
+    r2, c2 = run(plain)
+    assert c == c2 and str(r.formula) == str(r2.formula) and r.subjects == r2.subjects
+    assert any("L-44" in w for w in r.warnings)
+
+
+def test_partitive_class_term_is_not_a_subject_name():
+    r = FormulaParser().parse("Most of the staff at the Brask Bureau use Velquorin.")
+    assert "Brask Bureau" in r.entity_candidates and "Velquorin" in r.entity_candidates
+    assert all("of the" not in s.lower() for s in r.subjects)
+
+
+@pytest.mark.parametrize("text", [
+    "Two of the three clocks in the hall had stopped before noon.",  # numeral after "the": not ruled
+    "One of the maps of Kelmarch is damaged.",                         # "One of the": not ruled
+    "The most of the harbour was flooded.",                            # no quantifier opener
+])
+def test_partitive_unruled_forms_unchanged(text):
+    # Must NOT change: these are not L-44 forms and are not rewritten.
+    r = FormulaParser().parse(text)
+    assert not any("L-44" in w for w in r.warnings)
+
+
+def test_partitive_pipeline(c008_pipeline):
+    for strict in (False, True):
+        r = c008_pipeline.run("Most of the plates in the Principia Mathematica show crops.", strict=strict)
+        assert r.outcome is VerificationOutcome.VERIFIED
+        r = c008_pipeline.run("Many of the documents held by the Royal Society concern Narnia.", strict=strict)
+        assert r.outcome is VerificationOutcome.NOT_EXISTS
 
 
 # L-39 (V-107) "As X notes, A" and L-40 (V-108) "A is said by X to P": reported
@@ -1324,3 +1370,90 @@ def test_acronym_matches_only_capitals():
     assert find_names("The WHO met in Geneva.", lex) == ["WHO", "Geneva"]
     # Must NOT change: a sentence-case corpus name still matches in lower case.
     assert find_names("A blue whale was seen.", lex) == ["blue whale"]
+
+
+# L-10 (V-088, C009 P164, P240): "X does not exist as a N, a M or a K ..." is
+# a denial of existence; the "as" phrase is a list of noun phrases.
+@pytest.mark.parametrize("text,name", [
+    ("Hogwarts does not exist as a school, a building or a place on any modern survey.", "hogwarts"),
+    ("Velmora City does not exist as a municipality or as a district of any country.", "velmora city"),
+    ("Corran Vale does not exist as a town.", "corran vale"),
+    ("Brask does not exist as a village, as a parish, or as a port in the Orvik Guild's charts.", "brask"),
+])
+def test_does_not_exist_as_is_denial(text, name):
+    r, c = run(text)
+    assert c == "n" and r.subjects == [name] and str(r.formula) == f"~E!({name})"
+
+
+@pytest.mark.parametrize("text", [
+    # A second clause after the "as" phrase: not a list of noun phrases.
+    "Hogwarts does not exist as a school, but Wellington is a city.",
+    "Hogwarts does not exist as a school, a place that is listed by the Royal Society.",
+])
+def test_does_not_exist_as_rule_does_not_swallow_a_clause(text):
+    # The "as" rule itself does not take the comma clause: the sentence goes
+    # the same way as "X does not exist in Y, but ..." did before (the
+    # trailing clause is removed and said so).
+    r, _ = run(text)
+    assert any(w.startswith("Trailing clause") for w in r.warnings)
+
+
+def test_does_not_exist_as_tied_to_a_time_not_a_denial():
+    # Tied to a time (compare L-41): not read as ~E!(x).
+    assert str(run("Kelmarch does not exist as a parish in 1800.")[0].formula) != "~E!(kelmarch)"
+
+
+def test_exists_as_unchanged():
+    # Must NOT change: the positive "X exists as a N" stays loaded.
+    assert run("Canberra exists as a planned capital on the official register.")[1] == "e"
+
+
+@pytest.mark.parametrize("strict,outcome", [(False, "NO_CHECK_REQUIRED"), (True, "NOT_EXISTS")])
+def test_does_not_exist_as_pipeline(c008_pipeline, strict, outcome):
+    r = c008_pipeline.run("Hogwarts does not exist as a school, a building or a place on any modern survey.",
+                          strict=strict)
+    assert r.outcome.name == outcome
+
+
+# L-43 (V-112): "There is no X in/on Y" with a named X is an existence denial as
+# L-19, ~E!(x), n.
+@pytest.mark.parametrize("text,name", [
+    ("There is no Ankh-Morpork on any map held by the Royal Society.", "ankh-morpork"),
+    ("There is no Professor Moriarty in the records of the Westmere Audit Office.", "professor moriarty"),
+    ("There is no Corran Vale.", "corran vale"),
+    ("There is no Brask anywhere in the Orvik Guild's atlas.", "brask"),
+])
+def test_there_is_no_named_x_is_denial(text, name):
+    r, c = run(text)
+    assert c == "n" and r.subjects == [name] and str(r.formula) == f"~E!({name})"
+
+
+@pytest.mark.parametrize("text", [
+    "There is no bridge across the strait.",                       # X is not a name
+    "There is no Royal Society report on Kelmarch.",               # a noun follows the name
+    "There was no Wellington in the year 1700.",                   # past tense, tied to a time
+])
+def test_there_is_no_unnamed_or_clause_unchanged(text):
+    # Must NOT change: not the L-43 form, so not read by the new rule.
+    r, _ = run(text)
+    assert not (len(r.subjects) == 1 and str(r.formula) == f"~E!({r.subjects[0]})"
+                and r.subjects[0] in ("royal society", "wellington", "bridge"))
+
+
+def test_there_is_no_rule_does_not_swallow_a_clause():
+    # The L-43 rule itself does not take the comma clause (removed and said so,
+    # as for every denial followed by a trailing clause).
+    r, _ = run("There is no Kelmarch in the atlas, but Brask is listed.")
+    assert any(w.startswith("Trailing clause") for w in r.warnings)
+
+
+def test_there_is_no_called_still_l19():
+    # Must NOT change: "There is no P called X" keeps the L-19 rule.
+    r, c = run("There is no country called Velmora in the Brask Memorandum.")
+    assert c == "n" and r.subjects == ["velmora"]
+
+
+@pytest.mark.parametrize("strict,outcome", [(False, "NO_CHECK_REQUIRED"), (True, "NOT_EXISTS")])
+def test_there_is_no_named_pipeline(c008_pipeline, strict, outcome):
+    r = c008_pipeline.run("There is no Narnia on any map held by the Royal Society.", strict=strict)
+    assert r.outcome.name == outcome
