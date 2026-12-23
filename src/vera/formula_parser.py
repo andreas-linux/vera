@@ -187,10 +187,21 @@ PATTERN_RULES = [
     PatternRule(
         r"^(\w+(?:\s+\w+)*)\s+(?:are\s+)?never\s+(\w+(?:\s+\w+)*)$",
         StatementType.UNIVERSAL_NEGATIVE,
-        "extract_universal_negative",
+        "extract_universal_never",
         priority=85
     ),
-    
+    # "X never V ...", "X has never been ...", "... that Y never V ..." (ruling
+    # L-13, V-069): with a named subject (or a definite description) before
+    # "never", any verb, tense or auxiliary, the sentence is the inner
+    # negation of a predication about that subject. Generic subjects
+    # ("Swans never fly") are left to the universal rule above.
+    PatternRule(
+        r"^([^,;:]+?)\s+(?:(is|are|was|were|has|have|had|does|do|did|will|would|can|could|may|might|must|shall|should)\s+)?never\s+([^,;:]+)$",
+        StatementType.SINGULAR_NEGATIVE,
+        "extract_never",
+        priority=87
+    ),
+
     # "X was never P": denial of a property of one subject, so inner
     # negation exactly as "X was not P" (ruling L-13). The generic
     # "Swans are never blue" stays with the universal rule above.
@@ -1155,6 +1166,149 @@ class FormulaParser:
         if match.start(1) == 0 and not any(w[:1].isupper() for w in words[1:]):
             return self._no_match(original)
         return self.extract_singular_negative(match, original, stmt_type)
+
+    # --- "never" with a named subject (ruling L-13, V-069) -----------------
+    _NEVER_QUANTIFIERS = {"each", "most", "few", "many", "several", "neither", "none", "only",
+                          "all", "every", "no", "some", "any", "both", "either"}
+    # Words that open a clause in which "Y never V ..." can stand.
+    _NEVER_CONNECTIVES = {"that", "which", "who", "whom", "because", "but", "and", "though",
+                          "although", "while", "whereas", "when", "where", "since", "as", "so"}
+    # Reporting verbs: "X states that Y never V" is left to the reported-speech
+    # rule (L-5), which checks the source and the embedded subject.
+    _REPORT_VERBS = {
+        "state", "states", "stated", "say", "says", "said", "report", "reports", "reported",
+        "claim", "claims", "claimed", "note", "notes", "noted", "argue", "argues", "argued",
+        "assert", "asserts", "asserted", "write", "writes", "wrote", "confirm", "confirms",
+        "confirmed", "announce", "announces", "announced",
+    }
+    # Plural auxiliaries before "never" that a bare generic subject also takes
+    # ("Swans are never blue", "Swans have never been blue"): with a single
+    # sentence-initial word they stay with the existing rules.
+    _GENERIC_AUX = {"are", "have", "do"}
+
+    def _is_named_phrase(self, words: List[str]) -> bool:
+        """
+        Words (original capitals) that form a name, names joined by 'and',
+        or 'the' followed by a name ('The Varkoss Consortium').
+        """
+        if not words:
+            return False
+        first = words[0].lower()
+        body = words[1:] if first == "the" else words
+        if not body:
+            return False
+        if body[0].lower() in self._CANDIDATE_STOPWORDS | self._OPENERS | self._NEVER_QUANTIFIERS:
+            return False
+        content = [w for w in body if w.lower() not in self._NAME_PARTICLES | {"and"}]
+        return bool(content) and all(w[:1].isupper() for w in content)
+
+    def _is_definite_description(self, words: List[str]) -> bool:
+        """'the pharmacy', 'the leader of the committee': no clause inside."""
+        return (len(words) >= 2 and words[0].lower() == "the"
+                and not self._CLAUSE_WORDS.search(" ".join(words).lower())
+                and not any(w.lower() in self._NEVER_CONNECTIVES | _AUXILIARIES for w in words[1:]))
+
+    def _never_predicate(self, text: str) -> str:
+        text = re.sub(r"^(?:been\s+)?(?:a\s+|an\s+)?", "", text.strip())
+        return self._to_predicate_name(text)
+
+    def extract_never(self, match: re.Match, original: str,
+                      stmt_type: StatementType) -> ParseResult:
+        """
+        'X never V ...', 'X has never been ...', 'A ... that Y never V ...'
+        (ruling L-13, V-069).
+
+        The subject of the denial is the named phrase directly before
+        'never' (with or without an auxiliary), and the sentence is the
+        inner negation of a predication about it, so it is existentially
+        loaded. Before V-069 the universal rule joined all words before
+        'never' into one class name and typed the sentence n.
+
+        - The whole stretch before 'never' is a name, names joined by
+          'and', or a definite description: ~P(x).
+        - Otherwise, a clause opener ('that', 'who', 'but', ...) followed by
+          a name directly before 'never': the clause before the opener is
+          parsed on its own and conjoined, Q & ~P(y).
+        Everything else (generic subjects, reporting verbs) is left to the
+        other rules. Needs the original capitals.
+        """
+        if self._cased_current is None:
+            return self._no_match(original)
+        words = self._g(match, 1).split()
+        aux = (match.group(2) or "").lower()
+        predicate = self._never_predicate(match.group(3))
+        at_start = match.start(1) == 0
+
+        whole_named = self._is_named_phrase(words)
+        if whole_named and at_start and len(words) == 1 and aux in self._GENERIC_AUX:
+            # "Swans are never blue", "Swans have never been blue": a single
+            # sentence-initial word with a plural auxiliary stays generic.
+            whole_named = False
+        if whole_named or self._is_definite_description(words):
+            subject = self._to_subject_name(" ".join(words).lower())
+            if not subject:
+                return self._no_match(original)
+            return ParseResult(
+                status=ParseStatus.SUCCESS,
+                formula=InnerNegation(Predicate(predicate, [subject])),
+                statement_type=stmt_type,
+                original_text=original,
+                subjects=[subject],
+                predicates=[predicate],
+                confidence=0.85,
+            )
+
+        # "A ... that Y never V": find the opener closest to "never" whose
+        # following words are a name.
+        for i in range(len(words) - 2, 0, -1):
+            if words[i].lower() not in self._NEVER_CONNECTIVES:
+                continue
+            tail = words[i + 1:]
+            if not self._is_named_phrase(tail):
+                continue
+            head = words[:i]
+            if words[i].lower() == "that" and head[-1].lower() in self._REPORT_VERBS:
+                return self._no_match(original)
+            never_subject = self._to_subject_name(" ".join(tail).lower())
+            if not never_subject:
+                return self._no_match(original)
+            denial = ParseResult(
+                status=ParseStatus.SUCCESS,
+                formula=InnerNegation(Predicate(predicate, [never_subject])),
+                statement_type=stmt_type, original_text=original,
+                subjects=[never_subject], predicates=[predicate], confidence=0.85)
+            self._refine_subjects(denial)
+            # Parsing the head resets the parser state, so everything taken
+            # from the match is computed above this line.
+            head_result = self.parse(" ".join(head))
+            if head_result.formula is None or head_result.status == ParseStatus.FAILED:
+                return self._no_match(original)
+            subjects = list(head_result.subjects) + [s for s in denial.subjects
+                                                     if s not in head_result.subjects]
+            return ParseResult(
+                status=head_result.status,
+                formula=Conjunction(head_result.formula, denial.formula),
+                statement_type=StatementType.CONJUNCTION,
+                original_text=original,
+                subjects=subjects,
+                predicates=list(head_result.predicates) + [predicate],
+                confidence=round(min(head_result.confidence, 0.85) * 0.9, 4),
+                warnings=list(head_result.warnings),
+            )
+        return self._no_match(original)
+
+    def extract_universal_never(self, match: re.Match, original: str,
+                                stmt_type: StatementType) -> ParseResult:
+        """
+        'Swans are never blue', 'Swans never fly': universal negative.
+        A stretch before 'never' with a capitalised word after its first
+        word holds a name, so it is not a class (V-069): no match here.
+        """
+        if self._cased_current is not None:
+            words = self._g(match, 1).split()
+            if any(w[:1].isupper() for w in words[1:]):
+                return self._no_match(original)
+        return self.extract_universal_negative(match, original, stmt_type)
 
     def extract_conditional(self, match: re.Match, original: str,
                             stmt_type: StatementType) -> ParseResult:
