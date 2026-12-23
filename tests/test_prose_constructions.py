@@ -753,6 +753,71 @@ def cond_pipeline():
     p.close()
 
 
+# --- "There is no P called X" (L-19, Q-001 item 4) ---------------------------
+
+@pytest.mark.parametrize("text,name", [
+    ("There is no country called Velmora in the Brask Memorandum.", "velmora"),
+    ("There is no village named Corran Vale on the charts.", "corran vale"),
+    ("There is no such planet as Brask in the catalogue held by the Orvik Guild.", "brask"),
+])
+def test_there_is_no_p_called_x_is_existence_denial(text, name):
+    r, c = run(text)
+    assert c == "n" and r.subjects == [name] and str(r.formula) == f"~E!({name})"
+
+
+def test_existence_denial_called_must_not_change():
+    # Must NOT change: the affirmative form stays an existence claim (e), and a
+    # lower-case "called a hammer" is not read as a name.
+    assert run("There is a village called Velmora.")[1] == "e"
+    assert "~E!" not in str(run("There is no tool called a hammer in the box.")[0].formula)
+
+
+def test_existence_denial_called_strict_checks_name(cond_pipeline):
+    text = "There is no school called Hogwarts in the Royal Society records."
+    assert cond_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+    assert cond_pipeline.run(text, strict=True).outcome is VerificationOutcome.NOT_EXISTS
+
+
+# --- "Neither X nor Y" (L-15 names, L-32 bare plurals, Q-001 item 4) ---------
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Neither Velmora nor Brask is mentioned in the Orvik Guild notes.", ["velmora", "brask"]),
+    ("Neither Corran Vale nor Edda Thorne visited the Orvik Guild.", ["corran vale", "edda thorne"]),
+])
+def test_neither_nor_names_loaded(text, subjects):
+    r, c = run(text)
+    assert c == "e" and r.subjects == subjects
+    assert str(r.formula).count("¬") == 2
+
+
+@pytest.mark.parametrize("text", [
+    "Neither penguins nor ostriches are able to fly over long distances.",
+    "Neither roads nor railways reach the island during the winter months.",
+    "Neither factories nor warehouses are permitted in the old town.",
+])
+def test_neither_nor_bare_plurals_not_loaded(text):
+    r, c = run(text)
+    assert c == "n" and r.statement_type.name == "UNIVERSAL_NEGATIVE"
+
+
+def test_neither_nor_names_checked_without_the_opener(never_pipeline):
+    # "Neither" is not part of the first name; both names exist, so verified.
+    r = never_pipeline.run("Neither Marie Curie nor Charles Darwin was a fellow of the guild.")
+    assert r.characteristic == "e"
+    assert r.outcome is VerificationOutcome.VERIFIED
+    assert not any("Neither" in c for c in r.checked_entity_candidates + r.unchecked_entity_candidates)
+
+
+@pytest.mark.parametrize("text", [
+    "Neither the museum nor the library is open.",     # descriptions (L-2, L-31)
+    "Neither Velmora nor railways reach the island.",  # mixed
+])
+def test_neither_nor_mixed_or_descriptions_unchanged(text):
+    # Must NOT change: not read by the new rule, so not n.
+    r, c = run(text)
+    assert c == "e" and r.statement_type.name != "UNIVERSAL_NEGATIVE"
+
+
 # --- Numeral quantifiers (L-34, Q-001 item 3) --------------------------------
 
 @pytest.mark.parametrize("text", [

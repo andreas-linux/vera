@@ -157,6 +157,14 @@ _NUMERAL = (r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thir
 
 # Pattern rules ordered by specificity (most specific first)
 PATTERN_RULES = [
+    # "There is no P called X", "There is no such P as X" (ruling L-19,
+    # V-063; Q-001 item 4): denial of the existence of X, ~E!(x), n (as L-10).
+    PatternRule(
+        r"^there\s+(?:is|are|exists?|was|were)\s+no\s+(?:such\s+)?(?:\w+[\w-]*\s+){1,3}?(?:called|named|as)\s+(.+)$",
+        StatementType.SINGULAR_NEGATIVE,
+        "extract_existence_denial_called",
+        priority=103
+    ),
     # Existence claims
     PatternRule(
         r"^there\s+(?:is|are|exists?)\s+(?:a|an|the)\s+.+?\s+(?:called|named)\s+(?:the\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*)$",
@@ -241,6 +249,16 @@ PATTERN_RULES = [
         StatementType.UNIVERSAL_NEGATIVE,
         "extract_nobody",
         priority=88
+    ),
+    # "Neither X nor Y is P" with names (ruling L-15, V-059): ~P(x) & ~P(y),
+    # loaded. "Neither S nor S are P" over bare plurals (ruling L-32, V-091):
+    # two quantified negations, n. Q-001 item 4. Mixed or unclear subjects
+    # are left to the other rules.
+    PatternRule(
+        r"^neither\s+(.+?)\s+nor\s+(.+)$",
+        StatementType.CONJUNCTION,
+        "extract_neither_nor",
+        priority=89
     ),
     # Numeral quantifiers (ruling L-34, V-093; Q-001 item 3). "At most n S
     # ...", "No more than n S ...": not loaded. "At least n S ...", "Twelve S
@@ -496,6 +514,8 @@ class FormulaParser:
         "the", "a", "an", "if", "all", "no", "some", "every", "there",
         "what", "does", "do", "is", "are", "both", "either", "whenever",
         "it", "this", "that", "these", "those", "i", "not", "then",
+        # Openers of the forms added in Q-001 items 1, 2 and 4.
+        "neither", "nor", "nobody", "unless", "provided", "providing",
     }
 
     def _clean_subject_token(self, token: str) -> str:
@@ -1480,6 +1500,101 @@ class FormulaParser:
                            # "Person" is a class, not an entity: nothing to look up.
                            original_text=original, subjects=[],
                            predicates=["Person", predicate], confidence=0.8)
+
+    _LEADING_NAME = re.compile(
+        r"^((?:The\s+)?[A-Z0-9][^\s,;:]*(?:\s+(?:of|the|de|van|von|zu|o|and)\s+[A-Z0-9][^\s,;:]*|\s+[A-Z0-9][^\s,;:]*)*)")
+
+    def extract_existence_denial_called(self, match: re.Match, original: str,
+                                        stmt_type: StatementType) -> 'ParseResult':
+        """
+        'There is no P called X ...', 'There is no such P as X ...' (L-19):
+        ~E!(x), not loaded, as 'X does not exist' (L-10). X is the name run
+        directly after 'called', 'named' or 'as' in the original text; what
+        follows it ('in the Domesday Book') is not parsed and is said so.
+        Without a capitalised name there the sentence is left alone.
+        """
+        if self._cased_current is None:
+            return self._no_match(original)
+        tail = self._g(match, 1).strip()
+        m = self._LEADING_NAME.match(tail)
+        if not m:
+            return self._no_match(original)
+        name = self._to_subject_name(m.group(1).strip().strip("\"'“”‘’.!?").lower())
+        if not name or name in self._CANDIDATE_STOPWORDS:
+            return self._no_match(original)
+        rest = tail[m.end():].strip()
+        warnings = [f"Words after the name ('{rest}') were not parsed; names in them are "
+                    f"entity candidates."] if rest else []
+        return ParseResult(status=ParseStatus.SUCCESS, formula=Negation(Predicate("E!", [name])),
+                           statement_type=stmt_type, original_text=original, subjects=[name],
+                           predicates=["E!"], confidence=0.85, warnings=warnings)
+
+    def extract_neither_nor(self, match: re.Match, original: str,
+                            stmt_type: StatementType) -> 'ParseResult':
+        """
+        'Neither X nor Y V ...' (Q-001 item 4).
+
+        - X and Y names (capitalised in the original text, as checked by
+          _is_named_phrase): ~P(x) & ~P(y), each an inner negation, loaded
+          (L-15).
+        - X and Y bare plurals (lower case, no article): Ax(X(x) > ~P(x)) &
+          Ay(Y(y) > ~P(y)), not loaded (L-32). Y ends at the first auxiliary
+          after 'nor'; with none, Y must be a single word.
+        Anything else (descriptions, mixed subjects, a clause after 'nor')
+        is left to the other rules.
+        """
+        if self._cased_current is None:
+            return self._no_match(original)
+        left = self._g(match, 1).split()
+        rest = self._g(match, 2).strip()
+        if not left or not rest:
+            return self._no_match(original)
+
+        if self._is_named_phrase(left) and left[0].lower() != "the":
+            m = self._LEADING_NAME.match(rest)
+            if not m or m.group(1).split()[0].lower() == "the":
+                return self._no_match(original)
+            right = m.group(1).split()
+            pred_text = rest[m.end():].strip()
+            if not pred_text or not pred_text[:1].islower() or not self._is_named_phrase(right):
+                return self._no_match(original)
+            predicate = self._never_predicate(re.sub(r"^(?:is|are|was|were)\s+(?:not\s+)?", "", pred_text))
+            names = [self._to_subject_name(" ".join(left).lower()),
+                     self._to_subject_name(" ".join(right).lower())]
+            if not all(names):
+                return self._no_match(original)
+            formula: Formula = Conjunction(InnerNegation(Predicate(predicate, [names[0]])),
+                                           InnerNegation(Predicate(predicate, [names[1]])))
+            return ParseResult(status=ParseStatus.SUCCESS, formula=formula,
+                               statement_type=StatementType.CONJUNCTION, original_text=original,
+                               subjects=names, predicates=[predicate], confidence=0.8)
+
+        articles = {"the", "a", "an", "this", "that", "these", "those"}
+        rest_words = rest.split()
+
+        def plural_np(words: List[str]) -> bool:
+            return (0 < len(words) <= 3 and all(w.isalpha() and w.islower() for w in words)
+                    and words[0] not in articles and words[-1].endswith("s")
+                    and not any(w in _AUXILIARIES for w in words))
+
+        aux_at = next((i for i, w in enumerate(rest_words) if w.lower() in _AUXILIARIES), None)
+        cut = aux_at if aux_at is not None and aux_at >= 1 else 1
+        right = rest_words[:cut]
+        pred_words = rest_words[cut:]
+        if not plural_np(left) or not plural_np(right) or not pred_words:
+            return self._no_match(original)
+        predicate = self._to_predicate_name(" ".join(pred_words))
+        conjuncts = []
+        for noun in (left, right):
+            var = self._fresh_var()
+            cls = self._to_predicate_name(" ".join(noun))
+            conjuncts.append((cls, Universal(var, Implication(
+                Predicate(cls, [var]), Negation(Predicate(predicate, [var]))))))
+        return ParseResult(status=ParseStatus.SUCCESS,
+                           formula=Conjunction(conjuncts[0][1], conjuncts[1][1]),
+                           statement_type=StatementType.UNIVERSAL_NEGATIVE, original_text=original,
+                           subjects=[c for c, _ in conjuncts],
+                           predicates=[c for c, _ in conjuncts] + [predicate], confidence=0.8)
 
     # --- Numeral quantifiers (ruling L-34, Q-001 item 3) -------------------
     _NUMERAL_NOT_NOUN = {"of", "per", "percent", "or", "and", "to", "times"} | _AUXILIARIES
