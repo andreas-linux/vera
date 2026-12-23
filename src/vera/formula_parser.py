@@ -165,6 +165,24 @@ PATTERN_RULES = [
         "extract_existence_denial_called",
         priority=103
     ),
+    # "X exists only in fiction" (ruling L-30, V-080): ~E!(x), n, as
+    # "X does not exist" (L-10). Only nouns that name fictional status, so
+    # "X exists only in Wellington" (a place) is not taken. Q-001, C007 P292.
+    PatternRule(
+        r"^(?:the\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*?)\s+exists?\s+only\s+in\s+"
+        r"(?:fiction|myths?|mythology|legends?|folklore|the\s+imagination)$",
+        StatementType.SINGULAR_NEGATIVE,
+        "extract_fiction_only",
+        priority=101
+    ),
+    # "A, nor is Y", "A, nor did Y" (ellipsis): the elided clause is A with Y
+    # as its subject; read by the conjunction rule (Q-001, rulings L-1, L-10).
+    PatternRule(
+        r"^(.+?),\s+(nor\s+(?:is|are|was|were|does|do|did|has|have|had|can|could|will|would)\s+.+)$",
+        StatementType.CONJUNCTION,
+        "extract_conjunction",
+        priority=41
+    ),
     # Existence claims
     PatternRule(
         r"^there\s+(?:is|are|exists?)\s+(?:a|an|the)\s+.+?\s+(?:called|named)\s+(?:the\s+)?(" + _TOK + r"(?:\s+" + _TOK + r")*)$",
@@ -585,6 +603,23 @@ class FormulaParser:
         
         cased_text = re.sub(r'[.!]+$', '', re.sub(r'\s+', ' ', original.strip()))
 
+        # "X is not real either", "Y did not visit Z either": the additive
+        # "either" after a negation adds nothing to what is said, but it ended
+        # up inside the predicate ("RealEither"), so "not real" was no longer
+        # seen as a denial of existence (C007 P289). Removed, and said so.
+        either = self._TRAILING_EITHER.match(cased_text)
+        if (either and self._NEGATION_WORD.search(either.group(1))
+                # "..., and Y did not either" is an ellipsis; the conjunction
+                # rule rebuilds it, so "either" stays there.
+                and not self._ELLIPTICAL_END.search(either.group(1))):
+            result = self.parse(either.group(1))
+            if result.status != ParseStatus.FAILED:
+                result.original_text = original
+                result.warnings.append("Additive 'either' after the negation removed to parse the sentence.")
+                result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
+                result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
+                return result
+
         # "P, according to Y" and "X, according to Y, V ..." (rulings L-5,
         # L-25, L-26; V-088). Before this, the comma clause was cut off as an
         # aside, so the source was never checked and "X is not real,
@@ -690,6 +725,10 @@ class FormulaParser:
         result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
         return result
     
+    _TRAILING_EITHER = re.compile(r"^(?!either\b)(.*\S)\s+either$", re.IGNORECASE)
+    _NEGATION_WORD = re.compile(r"\b(?:not|never|no)\b|n't\b", re.IGNORECASE)
+    _ELLIPTICAL_END = re.compile(
+        r"(?:\b(?:not|is|are|was|were|does|do|did|has|have|had|can|could|will|would)|n't)$", re.IGNORECASE)
     _NONEXISTENCE_PREDICATES = {"real", "existent", "actual", "exist", "in existence"}
     # Words that show a captured "subject" is really a clause.
     _CLAUSE_WORDS = re.compile(r"\b(?:if|then|that|exists?|either|whenever|not)\b")
@@ -1544,6 +1583,22 @@ class FormulaParser:
                            statement_type=stmt_type, original_text=original, subjects=[name],
                            predicates=["E!"], confidence=0.85, warnings=warnings)
 
+    def extract_fiction_only(self, match: re.Match, original: str,
+                             stmt_type: StatementType) -> 'ParseResult':
+        """
+        'X exists only in fiction' (ruling L-30): ~E!(x), not loaded, as 'X
+        does not exist' (L-10). Under the strict reading it is unscored (L-11).
+        """
+        raw = match.group(1)
+        if self._CLAUSE_WORDS.search(raw):
+            return self._no_match(original)
+        name = self._to_subject_name(raw)
+        if not name or name in self._CANDIDATE_STOPWORDS:
+            return self._no_match(original)
+        return ParseResult(status=ParseStatus.SUCCESS, formula=Negation(Predicate("E!", [name])),
+                           statement_type=stmt_type, original_text=original, subjects=[name],
+                           predicates=["E!"], confidence=0.85)
+
     def extract_neither_nor(self, match: re.Match, original: str,
                             stmt_type: StatementType) -> 'ParseResult':
         """
@@ -1866,10 +1921,48 @@ class FormulaParser:
                     and self._SUBJECTLESS_RIGHT.match(right_text)
                     and self._PASSIVE_IN_LEFT.search(left_text))
 
+    _ELLIPSIS_AUX = r"(?:is|are|was|were|does|do|did|has|have|had|can|could|will|would)"
+    # "neither does Y", "nor is Y", "so does Y", "as does Y" ...
+    _ELLIPSIS_FRONT = re.compile(
+        r"^(?:neither|nor|so|as)\s+" + _ELLIPSIS_AUX + r"\s+(?:the\s+)?([^,]+?)(?:\s+(?:either|too))?(?:,\s+(.+))?$",
+        re.IGNORECASE)
+    # "Y did not either", "Y does too"
+    _ELLIPSIS_BACK = re.compile(
+        r"^(?:the\s+)?([^,]+?)\s+" + _ELLIPSIS_AUX + r"(?:\s+not|n't)?\s+(?:either|too)(?:,\s+(.+))?$",
+        re.IGNORECASE)
+
+    def _elliptical_clause(self, left_text: str, left_result: 'ParseResult',
+                           right_text: str) -> Optional[Tuple[str, Optional[str]]]:
+        """
+        'A, and neither does Y', 'A, nor is Y', 'A, and so does Y', 'A, and Y
+        did not either' (Q-001; rulings L-1, L-10 read the full clauses): the
+        elided clause is A with Y in place of A's subject, so it is rebuilt
+        as that text. Applied only when A has exactly one subject and A's text
+        begins with it; otherwise None and the conjunct is parsed as written.
+        Returns (rebuilt clause, trailing comma clause dropped or None).
+        """
+        m = self._ELLIPSIS_FRONT.match(right_text) or self._ELLIPSIS_BACK.match(right_text)
+        if not m or left_result.formula is None or len(left_result.subjects) != 1:
+            return None
+        new_subject = m.group(1).strip()
+        if not new_subject or new_subject.lower() in self._CANDIDATE_STOPWORDS:
+            return None
+        subject = left_result.subjects[0]
+        head = re.match(r"^(?:the\s+)?" + re.escape(subject) + r"\b", left_text, re.IGNORECASE)
+        if not head:
+            return None
+        rest = left_text[head.end():].strip()
+        if not rest:
+            return None
+        return f"{new_subject} {rest}", m.group(2)
+
     def extract_conjunction(self, match: re.Match, original: str,
                             stmt_type: StatementType) -> ParseResult:
         """Extract: 'P and Q' → P ∧ Q"""
-        left_text = self._g(match, 1).strip()
+        # "A, and B": the comma belongs to the coordination, not to A. Left on
+        # A it made every pattern miss A, so A fell to the subject guess
+        # (C007 P289 "Hogwarts is not real, and ...").
+        left_text = self._g(match, 1).strip().rstrip(",;").strip()
         right_text = self._g(match, 2).strip()
         if self._is_compound_predicate(left_text, right_text):
             # One clause with a coordinated predicate: let the singular
@@ -1877,9 +1970,14 @@ class FormulaParser:
             return self._no_match(original)
 
         left_result = self.parse(left_text)
-        right_result = self.parse(right_text)
-        
         warnings = []
+        elided = self._elliptical_clause(left_text, left_result, right_text)
+        if elided is not None:
+            right_text, dropped = elided
+            if dropped:
+                warnings.append(f"Trailing clause '{dropped}' removed from the elliptical "
+                                f"conjunct; its content was NOT parsed or verified.")
+        right_result = self.parse(right_text)
         
         if left_result.status == ParseStatus.FAILED:
             left_formula = Predicate(self._to_predicate_name(left_text), [self._fresh_var()])

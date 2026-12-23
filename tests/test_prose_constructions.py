@@ -948,3 +948,75 @@ def test_conditional_default_allows_strict_blocks(cond_pipeline):
     rev = "The Royal Society will take the books if Hogwarts closes its library."
     assert cond_pipeline.run(rev).outcome is VerificationOutcome.NO_CHECK_REQUIRED
     assert cond_pipeline.run(rev, strict=True).outcome is VerificationOutcome.NOT_EXISTS
+
+
+# --- Existence denials: L-30, ellipsis, "either" (Q-001, C007 wrong verdicts) --
+
+@pytest.mark.parametrize("text,subject", [
+    ("Velmora exists only in fiction.", "velmora"),
+    ("The Brask Engine exists only in legend.", "brask engine"),
+    ("Orvik exists only in myth, in a few old ballads.", "orvik"),   # trailing clause
+    ("As a rule, Orvik exists only in folklore.", "orvik"),          # short opener
+])
+def test_exists_only_in_fiction_is_denial(text, subject):
+    r, c = run(text)
+    assert c == "n" and r.subjects == [subject] and str(r.formula) == f"~E!({subject})"
+
+
+@pytest.mark.parametrize("text", [
+    "Velmora exists only in Wellington.",
+    "The Brask Engine exists only in the archive of the Orvik Guild.",
+])
+def test_exists_only_in_place_is_not_denial(text):
+    # Must NOT change: a place, not fictional status, so no denial of existence.
+    assert run(text)[1] == "e"
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Velmora does not exist, and neither does Orvik.", {"velmora", "orvik"}),
+    ("Velmora is not real, and neither is Orvik.", {"velmora", "orvik"}),
+    ("Velmora is not real, and Orvik is not real either.", {"velmora", "orvik"}),
+    ("Velmora is not real, nor is Orvik.", {"velmora", "orvik"}),
+])
+def test_coordinated_denials_are_not_loaded(text, subjects):
+    r, c = run(text)
+    assert c == "n" and set(r.subjects) == subjects
+    assert "neither" not in r.subjects and "either" not in str(r.formula).lower()
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Velmora is not a village, nor is Orvik.", {"velmora", "orvik"}),
+    ("Velmora did not sign the Brask Memorandum, nor did Orvik.", {"velmora", "orvik"}),
+    ("Velmora did not sign the Brask Memorandum, and Orvik did not either.", {"velmora", "orvik"}),
+    ("Velmora holds a copy of the Brask Memorandum, and so does Orvik.", {"velmora", "orvik"}),
+    ("Velmora exists, and so does Orvik.", {"velmora", "orvik"}),
+    ("Velmora is not a village, and Orvik is not a village either.", {"velmora", "orvik"}),
+])
+def test_elliptical_conjunct_takes_the_first_clause(text, subjects):
+    # The elided clause is the first clause with the new subject; both
+    # subjects are checked (loaded, L-1).
+    r, c = run(text)
+    assert c == "e" and set(r.subjects) == subjects
+    assert len({str(p) for p in [r.formula.left, r.formula.right]}) == 2
+    assert type(r.formula.left) is type(r.formula.right)
+
+
+@pytest.mark.parametrize("text,subjects", [
+    ("Velmora is a village, and Orvik is a town.", {"velmora", "orvik"}),
+    ("Velmora did not sign the memorandum, and Orvik signed it.", {"velmora", "orvik"}),
+])
+def test_ordinary_conjunction_unchanged(text, subjects):
+    # Must NOT change: no ellipsis, each clause keeps its own subject.
+    r, c = run(text)
+    assert c == "e" and set(r.subjects) == subjects
+
+
+def test_coordinated_denial_default_allows(cond_pipeline):
+    # Before: the comma left on "Hogwarts is not real," hid the denial, the
+    # sentence was e-type, and Hogwarts gave a wrong NOT_EXISTS.
+    for text in ("Hogwarts is not real, and neither is Velmora.",
+                 "Hogwarts does not exist, and neither does Velmora.",
+                 "Hogwarts exists only in fiction."):
+        assert cond_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+    assert cond_pipeline.run("Hogwarts has a library, and so does the Royal Society.").outcome \
+        is VerificationOutcome.NOT_EXISTS
