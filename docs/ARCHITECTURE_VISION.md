@@ -75,7 +75,8 @@ The sentence forms are sorted into three groups, by their measured behaviour (se
 [README](../README.md) for the lists): forms we promise to decide without a wrong verdict and with
 few refusals; forms that are handled but less settled and often refused; and forms declined for
 now, on which the engine still fails closed. The sentence conventions the engine follows are written down
-and applied by construction, never sentence by sentence.
+in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md) and applied by construction, never sentence by
+sentence.
 
 Not in 0.2.0: checking whether a predicate is true; identity reasoning between differently named
 things (the D-Service); checking whole documents, a model's output or the citations in a text; any
