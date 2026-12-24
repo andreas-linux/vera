@@ -1696,3 +1696,77 @@ def test_perfect_reporting_verb_pipeline(c008_pipeline, strict):
 def test_perfect_non_report_unchanged(text):
     r, c = run(text)
     assert c == "n"
+
+
+# L-19 with a name written with "the" (L-46): "no such P as the X" (C011 P085).
+def test_l19_with_the_before_name():
+    r, c = run("There is no such organisation as the Ostermark Foundation in the register.")
+    assert c == "n" and r.subjects == ["ostermark foundation"]
+
+
+def test_l19_with_the_before_common_noun_unchanged():
+    # Must NOT change: "the foundation" is no name, so the L-19 rule does not apply.
+    r, c = run("There is no such organisation as the foundation.")
+    assert not (c == "n" and str(r.formula).startswith("~E!"))
+
+
+# L-24 (V-074): "Unlike X, Y is not P": P(x) & ¬P(y), loaded, both checked.
+@pytest.mark.parametrize("text,subjects", [
+    ("Unlike Wellington, Hogwarts is not a city.", ["wellington", "hogwarts"]),
+    ("Unlike Isaac Newton, Gandalf is not a physicist.", ["isaac newton", "gandalf"]),
+    ("Unlike the Royal Society, Narnia is not covered by the register.", ["royal society", "narnia"]),
+])
+def test_unlike_both_checked(text, subjects):
+    r, c = run(text)
+    assert c == "e" and r.subjects == subjects
+    assert r.entity_candidates == []
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_unlike_pipeline(c008_pipeline, strict):
+    assert c008_pipeline.run("Unlike Wellington, Hogwarts is not a city.",
+                             strict=strict).outcome is VerificationOutcome.NOT_EXISTS
+    assert c008_pipeline.run("Unlike Hogwarts, Wellington is not a school.",
+                             strict=strict).outcome is VerificationOutcome.NOT_EXISTS
+    assert c008_pipeline.run("Unlike Isaac Newton, Marie Curie is not a physicist.",
+                             strict=strict).outcome is VerificationOutcome.VERIFIED
+
+
+def test_unlike_other_shapes_not_the_ruled_form():
+    # Must NOT change: a positive main clause or a common-noun X is not L-24;
+    # the rule leaves it, and the names in it are still looked up.
+    r, _ = run("Unlike Wellington, Hogwarts is a school.")
+    assert not str(r.formula).startswith("(IsASchool(wellington)")
+    r, _ = run("Unlike most cities, Wellington is not small.")
+    assert "most cities" not in r.subjects
+
+
+# L-16 as revised (V-121): "Only X is P": P(x) & Ay(P(y) > y = x), loaded, X checked.
+@pytest.mark.parametrize("text,subject", [
+    ("Only Isaac Newton wrote Principia Mathematica.", "isaac newton"),
+    ("Only Hogwarts teaches magic.", "hogwarts"),
+    ("Only the Royal Society keeps minutes.", "royal society"),
+    ("Only Wellington is a capital.", "wellington"),
+])
+def test_only_x_is_p(text, subject):
+    r, c = run(text)
+    assert c == "e" and r.subjects == [subject]
+    assert "∀" in str(r.formula)
+    assert not any(cand.lower().startswith("only") for cand in r.entity_candidates)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_only_pipeline(c008_pipeline, strict):
+    assert c008_pipeline.run("Only Hogwarts teaches magic.", strict=strict).outcome is VerificationOutcome.NOT_EXISTS
+    assert c008_pipeline.run("Only Wellington is a capital.", strict=strict).outcome is VerificationOutcome.VERIFIED
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: "Only" with a bare plural or a denial of existence is
+    # not the ruled shape and is not rewritten.
+    "Only birds fly.",
+    "Only Hogwarts does not exist.",
+])
+def test_only_other_shapes_unchanged(text):
+    r, _ = run(text)
+    assert "Identical" not in str(r.formula)
