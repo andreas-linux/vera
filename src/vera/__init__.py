@@ -1,9 +1,11 @@
 """
-V.E.R.A. — Verified Existence and Reasoning Architecture
-=========================================================
+V.E.R.A.: Verified Existence and Reason Architecture
+====================================================
 
-An open-source AI verification system that eliminates hallucinations
-by formally separating predication (ℳ) from existence (E!).
+An open-source existence gate: it decides whether a sentence presupposes
+that its subjects exist, and if so checks them against an E! Corpus with
+provenance, keeping predication (ℳ) apart from existence (E!). It reduces
+one kind of error; it does not eliminate hallucinations.
 
 Grounded in Non-Traditional Predication Theory (NTP),
 developed by Professor Horst Wessel, Humboldt University Berlin.

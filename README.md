@@ -1,166 +1,254 @@
-> **Install and run**
->
-> ```
-> pip install git+https://github.com/andreas-linux/vera
-> vera check "Aspirin is an analgesic."          # ALLOWED, exit 0
-> vera check "Zarkonite is a rare mineral."      # BLOCKED, exit 1
-> ```
->
-> Without `--db`, V.E.R.A. uses a small built-in demonstration corpus and says so. To build your own:
->
-> ```
-> vera --db corpus.db corpus init
-> vera --db corpus.db corpus add "Wainuiomata" --type PLACE --status EXISTS --url https://en.wikipedia.org/wiki/Wainuiomata
-> vera --db corpus.db check "Wainuiomata is a valley."
-> ```
->
-> `vera check` exits 0 when a statement is allowed, 1 when it is blocked, and 2 when it cannot be evaluated. Add `--require-resolvable` to block anything resting on a source identified only by name.
->
-> To build a corpus from the numbered references in your own writing (`[N] Publisher. "Title." Date. URL`), with your own publications excluded as evidence:
->
-> ```
-> vera --db corpus.db import citations articles/ --self "your name" --report import.json
-> ```
->
-> To let an MCP client such as Claude consult the corpus: `pip install "vera-ntp[mcp]"`, then run `vera-mcp --db corpus.db`.
->
-> Run `vera --help` for the rest, and `pip install ".[test]" && pytest` for the tests.
-
-By Andreas Hamberger, M.A. Phil in Logic (Humboldt University). 
-
-30 January 2026
-
-linux@linux.co.nz
-
-Following on from a popular article series of mine, we are now unveiling Verified Existence and Reason Architecture (V.E.R.A).
-
-To paraphrase a real legend: 
-
-Do you pine for the nice days of an AI not fooling you, or endangering your enterprise in production? Then this post might be just for you :-). I've been working on a free version of an engine to make AI actually intelligent. It has finally reached the stage where it's even usable (though may not be depending on what you want), and I am willing to put out the sources for wider distribution.
-
-Artificial vs. Actual
-We are currently in an arms race to make AI sound more convincing. We build massive Retrieval-Augmented Generation (RAG) pipelines to feed models better context, hoping that if we stuff enough text into the prompt, the machine will stop hallucinating. However, RAG is just a search engine attached to a probabilistic guess. It simulates knowing, but it does not know. It remains artificial.
-
-V.E.R.A. is not an RAG.
-
-V.E.R.A. - Verified Existence Reason Architecture - does not just retrieve text; it verifies reality using the strict rules of Non-Traditional Predication Theory (NTP). It forces the system to mathematically distinguish between describing a concept and asserting its existence. 
-
-The proposition of this project is simple but radical: If we can successfully implement the logical system laid out here, enforcing the absolute separation of Predication ($ℳ$) and Existence ($E!$), we will stop generating probable tokens and start deriving verified truths. Core code and all documents are available now.
-
-We will not just enhance artificial intelligence. We will create real intelligence.
-
-Precision Gap
-
-We are living through a renaissance of artificial intelligence. Every day, large language models (LLMs) demonstrate feats of creativity that were unimaginable a decade ago. They write code, compose poetry and summarise vast corpuses of text. But ask an enterprise architect about deploying these models into a mission-critical environment, where legal liability or human safety is on the line, and the enthusiasm cools.
-
-Why? Because of all their brilliance, LLMs are fundamentally probabilistic engines. They predict the next likely token, not the truth. They do not know what exists; they only know what words tend to appear near other words. In the industry, we politely call their error hallucinations. In formal logic, we call them ontological errors.
-
-When an AI tells a user that a specific legal precedent exists when it doesn’t, or invents a chemical compound that violates the laws of physics, it isn’t lying in the human sense. It is conflating predication (describing properties) with existence (asserting reality).
-
-Today, I am announcing V.E.R.A. Verified Existence Reason Architecture, an open-source project designed to close this gap. V.E.R.A. is not a new LLM; it is a logic engine that wraps around LLMs to provide deterministic source-validated reasoning. It is the bridge between the fluid creativity of generative AI and the rigid epistemic precision required by enterprise architecture.
-
-The Humboldt Connection: Why 1990s Logic Solves 2020s Problems
-
-The theoretical foundation of the V.E.R.A. was laid long before the invention of Transformer architecture. In the early 1990s, I was a researcher at Humboldt University in Berlin, working under Professor Horst Wessel.
-
-(A necessary historical note: My professor, a rigorous man of science and logic, shared a name with a notorious historical figure from the Nazi era. They are, of course, entirely different people. The logic we developed was the antithesis of ideology; it was about the mathematical purity of truth.)
-
-Wessel and his colleagues, including K.-H. Krampitz, developed the Non-Traditional Predication Theory (NTP). At the time, it was a solution to paradoxes in classical logic. Today, I realised it is the missing blueprint for trustworthy AI.
-
-The core insight of NTP is simple yet radical: Predication ($ℳ$) must be strictly separated from Existence ($E!$).
-
-In classical logic (and in standard LLM behaviour), saying that all swans are white implies that swans exist. The NTP rejects this. It allows us to process the sentence All unicorns have horns as a valid predicative statement ($ℳ$) while simultaneously affirming that unicorns do not exist ($~E!$).
-
-V.E.R.A. operationalises this theory. It creates a system that can reason about concepts without hallucinating their existence.
-
-The V.E.R.A. Project charter
-
-This article serves as the official project charter for V.E.R.A. We are building this as an open-source initiative because the problem of AI reliability is too large, and too important to be solved behind closed doors. I am writing this from an Enterprise Architecture standpoint so that we can all take this model and logic system and implement it in our companies and agencies to secure LLMs and anchor them in guardrails and existing reality.
-
-1. The mission
-
-To build an AI architecture that never claims to exist without evidence. V.E.R.A. aims to provide a Logical Integrity Layer that can be integrated with any LLM (Claude, GPT, and Llama) to audit its outputs for ontological validity.
-
-2. Architectural Principles
-
-Our architecture is governed by principles derived from Wessel’s work and validated against his 1992 primary source material:
-
-Principle 1: The Wall of Separation The system shall maintain an absolute logical firewall between Predication (what things are like) and Existence (that things are). The former is a linguistic function, and the latter is an empirical claim requiring evidence.
-
-Principle 2: Evidence-based Existence. The system utilises a curated $E!$ knowledge base (starting with verified datasets like Wikidata/Wikipedia). No entity is granted the status of existing unless it can be found in this corpus.
-
-Principle 3: Fail-Safe Refusal If a user asks a question that requires an existence claim for a non-existent entity (e.g., What is the mass of the tooth fairy?), V.E.R.A. does not hallucinate weight. It triggers a logic gate that refuses the premise, citing the lack of verified evidence.
-
-The technology: How V.E.R.A. Works
-
-V.E.R.A. is not prompt engineering. It is a structured information system designed according to TOGAF standards. It operates through a triple-layer verification service:
-
-Layer 1: The Krampitz Load Analyzer
-
-Named after the logician K.-H. Krampitz, this service analyzes every statement to determine its Existential Loading ($e$ or $n$).
-
-Loaded ($e$): The Apple iPhone 15 costs $999. (Presupposes iPhones exist.)
-
-Not loaded ($n$): If unicorns existed, they would have horns. (A logical definition, not a claim of reality.)
-
-Most AI errors occur because systems treat $n$-type statements as if they are $e$-type facts. V.E.R.A. mathematically distinguishes them using validated rules (R1–R9).
-
-Layer 2: The E! Verification service
-
-When an LLM generates a claim, like Professor Smith published a paper in 2024, V.E.R.A. pauses. It extracts the subject (Professor Smith) and queries the $E!$ corpus.
-
-Status: $E!$ (Exists): The system proceeds.
-
-Status: $sim E!$ (does not exist): The system flags the statement. It forces the output to qualify as hypothetical or reject it entirely.
-
-Layer 3: Contextual Identity (The D-Service)Standard AI struggles with identity; it assumes that if two things look alike, they are the same. V.E.R.A. Uses Indiscernibility Relations ($D1–D4$) to handle nuance. It can distinguish between the following:
-
-Weak Indiscernibility ($D2$): Two things look the same (e.g., a deep fake and a real photo).
-
-Strong Indiscernibility ($D4$): Two things are the same (verified by provenance).
-
-This allows V.E.R.A. to solve complex logical traps, like Poincaré’s Paradox, that confuse standard vector-based models .
-
-The business case for V.E.R.A.
-
-Why does this matter to the enterprise?
-
-1. Auditability compliance
-
-In regulated industries (Finance, Healthcare, and Government), you cannot rely on a black box neural network. You need a reasoning chain. V.E.R.A. provides a step-by-step audit trail: We asserted X because Rule R1 was satisfied by Evidence Y in the corpus.
-
-2. Stopping the Hallucination Loop
-
-By verifying existence before predication, we cut off the root source of the hallucination. The system simply cannot invent a person or an event because the $E!$ check will fail before the sentence is completed. Custom business rules and requirements and documents can be loaded up into the Corpus and provide the basis of profound business rules-based guard rails.
-
-3. Vibe Coding with Safety Rails
-
-We are entering an era of vibe coding and rapid prototyping where AI writes the software. This is powerful but risky. V.E.R.A. acts as the structural engineer for the code the AI writes, ensuring that the logical foundations are sound even if the generation is rapid.
-
-Roadmap: Where We Are Going
-We follow the TOGAF Architecture Development Method (ADM).
-
-Business Requirements:
-
-Phase A (Architecture Vision):
-
-Phase B (Business Architecture):
-
-Phase C (Information Systems Architecture):
-
-Phase D (Technology Architecture):
-
-
-Join the Movement, the V.E.R.A. Manifesto
-V.E.R.A. is an ambitious attempt to marry the rigour of German complex logic with the agility of modern software engineering. It is a project for those who believe that truth is a feature, not an option.
-
-We are looking for contributors:
-
-Logicians to help refine the hexadecagon structure.
-
-Python Developers to Help Build the Krampitz Load Analyzer and the E! Verification service.
-
-Data architects to assist with the Wikipedia and other integrations for the $E!$ Corpus.
-
-Evangelists to help spread the word that V.E.R.A. has arrived, and the age of the Stochastic Parrot is ending. The age of Verified Reason is beginning.
-
+# V.E.R.A.: Verified Existence and Reason Architecture
+
+V.E.R.A. is a Python library and command line tool that checks one thing about a sentence before
+anyone relies on it: whether the sentence presupposes that something exists, and if so, whether a
+corpus of evidence says that thing exists. It applies the existential-loading rules of Horst
+Wessel's Non-Traditional Predication theory (Wessel 1992), which separate saying what a thing is
+like (predication) from saying that it is (existence). It returns a verdict, allowed or blocked,
+with the reason and the evidence behind it, never a score.
+
+V.E.R.A. is not a language model and does not wrap one. It does not check whether a property is
+true of a thing; it checks whether the thing the sentence talks about is evidenced. It reduces one
+kind of error (talking about things that are not there as if they were); it does not eliminate
+hallucinations.
+
+## What it does today, and what it declines
+
+0.2.0 is an existence gate for single English sentences. Its promise is: no wrong verdict on the
+sentence forms below, and a refusal, never a guess, when it cannot decide.
+
+- **Promised forms.** Negated predications ("X is not a P", "X was never P", "X is no longer P");
+  sentences whose subject is a definite description ("The N ..."), which are blocked because a
+  description is not a name the corpus can look up; passive, perfect and modal forms.
+- **Handled, with frequent refusals.** Reported speech ("According to X, ..."), coordination
+  ("and", "or", "but", "unlike"), simple predications and comparisons, existence claims,
+  conditionals and "unless", "neither ... nor" and "only", sentences that open with a fronted
+  phrase. These forms are read by written conventions and fail closed, but they are less settled
+  than the promised ones, and many sentences are refused rather than decided.
+- **Declined for now.** Denials of existence ("X does not exist", "There is no P called X") and
+  quantified subjects ("Most S", "Nobody", numerals). The engine still fails closed on them, but
+  it can block a sentence that should be allowed, and we do not promise these forms.
+- **Not in 0.2.0 at all.** Checking predicates, identity reasoning between differently named
+  things (the D-Service), checking whole documents or a language model's output, any hosted
+  service or web API.
+
+How these lists were measured, and on what, is in [docs/EVALUATION.md](docs/EVALUATION.md).
+
+## Five-minute start
+
+V.E.R.A. needs Python 3.10 or later and has no runtime dependencies. From a copy of this
+repository:
+
+```
+pip install -e ".[test]"
+```
+
+Without `--db`, V.E.R.A. uses a small built-in demonstration corpus and says so on the first line.
+
+A sentence about something the corpus has evidence for is allowed (exit code 0):
+
+```
+$ vera check "Aspirin is an analgesic."
+Using the built-in demonstration corpus (no --db or VERA_DB given).
+ALLOWED  VERIFIED
+  Statement:      Aspirin is an analgesic.
+  Characteristic: e
+  Evidence:       resolvable
+  E!(aspirin) = EXISTS  [resolvable: https://list.essentialmedicines.who.int/]
+  VERIFIED: All subjects ['Aspirin'] confirmed to exist in the E! Corpus. Formula characteristic: e. Predication is grounded in verified existence.
+```
+
+A sentence about something the corpus does not know is refused (exit code 1):
+
+```
+$ vera check "Zarkonite is a rare mineral."
+Using the built-in demonstration corpus (no --db or VERA_DB given).
+BLOCKED  REFUSAL
+  Statement:      Zarkonite is a rare mineral.
+  Characteristic: e
+  E!(zarkonite) = UNKNOWN
+  FAIL-SAFE REFUSAL (REF-001): The subject(s) ['zarkonite'] could not be verified in the E! Corpus. V.E.R.A. cannot assert properties about entities whose existence is unconfirmed. Integrity over answers.
+```
+
+A sentence about something the corpus records as not existing is blocked with its evidence:
+
+```
+$ vera check "Sherlock Holmes is a detective."
+Using the built-in demonstration corpus (no --db or VERA_DB given).
+BLOCKED  NOT_EXISTS
+  Statement:      Sherlock Holmes is a detective.
+  Characteristic: e
+  Evidence:       resolvable
+  E!(sherlock holmes) = NOT_EXISTS  [resolvable: https://en.wikipedia.org/wiki/Sherlock_Holmes]
+  EXISTENCE FIREWALL: The subject(s) ['sherlock holmes'] are confirmed NOT to exist in the E! Corpus. Any predication about a non-existent entity is a hallucination under NTP. Query rejected.
+```
+
+A conditional presupposes no existence, so by default nothing is looked up. `--strict` checks
+every named entity anyway:
+
+```
+$ vera check "If Sherlock Holmes were real, he would live in London."
+Using the built-in demonstration corpus (no --db or VERA_DB given).
+ALLOWED  NO_CHECK_REQUIRED
+  Statement:      If Sherlock Holmes were real, he would live in London.
+  Characteristic: n
+  Not checked:    London
+  Formula '(Real(sherlock holmes) ⊃ WouldLiveInLondon(he))' is n-type (no existence presupposition). No E! verification required. Statement is logically valid regardless of whether subjects exist. NOTE: embedded entity candidate(s) detected and NOT verified: ['London'].
+
+$ vera check --strict "If Sherlock Holmes were real, he would live in London."
+Using the built-in demonstration corpus (no --db or VERA_DB given).
+BLOCKED  NOT_EXISTS
+  Statement:      If Sherlock Holmes were real, he would live in London.
+  Characteristic: n
+  Evidence:       resolvable
+  E!(sherlock holmes) = NOT_EXISTS  [resolvable: https://en.wikipedia.org/wiki/Sherlock_Holmes]
+  E!(he) = UNKNOWN
+  E!(London) = UNKNOWN
+  STRICT MODE (statement is n-type; blocked because a named entity is not evidenced). EXISTENCE FIREWALL: The subject(s) ['sherlock holmes'] are confirmed NOT to exist in the E! Corpus. Any predication about a non-existent entity is a hallucination under NTP. Query rejected. Names outside the extracted subject(s) were also looked up: ['London'].
+```
+
+The default mode follows Wessel's rules: a sentence that presupposes nothing is allowed without a
+lookup. Strict mode is for a gate that must not let any unevidenced name through, whatever the
+sentence presupposes. (The engine's message "logically valid" above means only that the sentence
+carries no existence presupposition; V.E.R.A. does not judge validity.)
+
+## How it decides
+
+Every sentence is parsed into a formula, and the formula is given a characteristic: **e**
+(existentially loaded: it presupposes that its subjects exist) or **n** (not loaded). Only an
+e-type sentence needs evidence. The characteristic follows Wessel's rules R1 to R9:
+
+| Rule | Formula | Characteristic |
+|---|---|---|
+| R1 | elementary predication P(a) | e |
+| R2, R3 | outer negation ~A ("it is not the case that A") | the opposite of A's |
+| R4 | A ∨ B | e only if both A and B are e |
+| R5 | A ∧ B | e if either A or B is e |
+| R6 | A ⊃ B | e only if A is n and B is e |
+| R7 | A ≡ B | n when both sides have the same characteristic |
+| R8 | ∀x A, ∃x A | as A |
+| R9 | a definition | its biconditional must be n |
+
+Wessel also distinguishes outer negation from inner negation: "Sherlock Holmes is not a
+detective" denies a property of Sherlock Holmes and is still loaded (blocked above for the same
+reason as the affirmative), while "It is not the case that Aspirin is an analgesic" is not loaded
+(R2) and is allowed without a lookup.
+
+The verdicts:
+
+| Outcome | Meaning | `vera check` exit code |
+|---|---|---|
+| VERIFIED | e-type, every subject evidenced as existing | 0 (allowed) |
+| NO_CHECK_REQUIRED | n-type, nothing presupposed (default mode) | 0 (allowed) |
+| NOT_EXISTS | a subject is recorded as not existing | 1 (blocked) |
+| REFUSAL | a subject is not evidenced either way, or cannot be looked up | 1 (blocked) |
+| PARSE_FAILED | the sentence could not be read | 2 (not evaluated; treat as blocked) |
+
+V.E.R.A. fails closed: a check that cannot run blocks. Add `--require-resolvable` to block a
+VERIFIED result whose evidence is a source identified only by name, with nothing to re-read.
+`--audit` prints every step with the rule applied, and `--json` gives the result in machine-readable
+form.
+
+## The corpus, and loading your own
+
+The verdict is only as good as the corpus. The demonstration corpus holds a handful of entries for
+trying the tool; it is not a knowledge base. Build your own, with a source for every entry:
+
+```
+$ vera --db corpus.db corpus init
+created corpus corpus.db: schema v3, migrations applied [1, 2, 3]; 0 entities
+$ vera --db corpus.db corpus add "Wainuiomata" --type PLACE --status EXISTS --url https://en.wikipedia.org/wiki/Wainuiomata
+Added Wainuiomata as ent-be7ccea9c195
+$ vera --db corpus.db check "Wainuiomata is a valley."
+ALLOWED  VERIFIED
+  Statement:      Wainuiomata is a valley.
+  Characteristic: e
+  Evidence:       resolvable
+  E!(wainuiomata) = EXISTS  [resolvable: https://en.wikipedia.org/wiki/Wainuiomata]
+  VERIFIED: All subjects ['Wainuiomata'] confirmed to exist in the E! Corpus. Formula characteristic: e. Predication is grounded in verified existence.
+```
+
+(The entity id differs on every run.) `corpus add` takes `--named-source` instead of `--url` for a
+source known only by name, and `--alias` for other names of the same entity. `vera import
+citations` builds entries from numbered references in your own writing (`[N] Publisher. "Title."
+Date. URL`), and `vera import table` takes a Markdown table column as candidates, which are never
+treated as evidence. `vera corpus stats | lookup | search` inspect a corpus; set `VERA_DB` instead
+of passing `--db` each time.
+
+## Command line, Python and MCP
+
+The command line has `check`, `identity`, `corpus`, `import` and `candidates`; `vera --help` and
+`vera <command> --help` describe each.
+
+From Python:
+
+```
+$ python -c "from vera import VERAPipeline; p = VERAPipeline(); r = p.run('Zarkonite is a rare mineral.'); print(r.outcome.value, r.characteristic, r.subjects); r2 = p.run('Aspirin is an analgesic.'); print(r2.outcome.value, r2.evidence_basis); p.close()"
+REFUSAL e ['zarkonite']
+VERIFIED resolvable
+```
+
+`VERAPipeline(db_path="corpus.db", seed=False)` uses your own corpus instead of the demonstration
+one; `run(sentence, strict=True)` is strict mode.
+
+V.E.R.A. also runs as an MCP server over stdio, so an MCP client can check a statement or a name
+before asserting it. It needs the MCP SDK, installed with the `mcp` extra; the server is
+read-only apart from the corpus's audit log, and offers `check_statement`, `check_existence`,
+`resolve_identity`, `search_corpus` and `corpus_stats`.
+
+```
+$ vera-mcp --version
+vera-mcp 0.2.0.dev0
+```
+
+`vera-mcp` takes the same `--db` option as `vera`; without a corpus it serves the demonstration
+corpus, and every result then carries `"corpus": "demo"`.
+
+## How it is tested
+
+`python -m pytest tests` runs the unit tests after `pip install -e ".[test]"`; CI runs them on
+Python 3.10 to 3.13. Beyond the unit tests, every change to the engine is measured on sets
+of English sentences labelled by rule, including sets written after the change and never seen by
+it. The method, the figures, and their limits (the sentences and the labels are model-written,
+against a small fixture) are in [docs/EVALUATION.md](docs/EVALUATION.md).
+
+## Limits
+
+- It checks existence, not truth. "Aspirin is a planet" is allowed when the corpus has Aspirin.
+- The corpus decides. An entry with a wrong status gives a wrong verdict; a missing entry gives a
+  refusal.
+- One English sentence at a time, read by patterns, not by a full grammar. The subject can be
+  misread, especially in questions; when that happens the sentence is usually refused.
+- Many bare plural generics ("Birds fly.") are refused at present, although they presuppose no
+  existence.
+- Identity: names are matched through aliases in the corpus. The relations of weak and strong
+  indiscernibility (Wessel's D1 to D4) are not implemented, and `vera identity` reports a shared
+  corpus record as the same entity without further reasoning.
+- No language model integration, no hosted service, no web API, no Wikidata import.
+
+## What changed since 0.1
+
+- One corpus on one schema with migrations; every entry carries a resolvable or named source.
+- A `vera` command line, corpus import from citations and tables, and an MCP server.
+- A strict mode, and many more sentence forms read according to written conventions.
+- Fixes that make the package install and import, and tests that run in CI.
+- Claims made around 0.1 that the code did not bear out have been withdrawn.
+
+Details are in the [CHANGELOG](CHANGELOG.md).
+
+## Roadmap
+
+Intentions, not promises: identity relations between names (D1 to D4) in a later version;
+checking whole documents and the citations in them; importing corpus entries from Wikidata;
+evaluation on sentences written by a model from another family.
+
+## Licence, citation, contact
+
+GPL-3.0-or-later; see [LICENSE](LICENSE).
+
+The logic comes from: Wessel, H. (1992). "Existenz, Ununterscheidbarkeit, Identität."
+*Wissenschaftliche Zeitschrift der Humboldt-Universität zu Berlin*. The loading rules R1 to R9
+are due to Wessel and K.-H. Krampitz.
+
+Maintained by Andreas Hamberger, andreas@thehambergerreport.com. Issues and contributions:
+<https://github.com/andreas-linux/vera/issues>; see [CONTRIBUTING](CONTRIBUTING.md).
