@@ -1577,3 +1577,196 @@ def test_removed_clause_e_type_unchanged(c008_pipeline):
     # Must NOT change: an e-type main clause already looks up every name.
     r = c008_pipeline.run("Isaac Newton is a physicist, but Gandalf is a wizard.")
     assert r.characteristic == "e" and r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+# V-088 (queue run probe, 24 Dec): L-19 "no such P as X" needs "such"; a bare
+# "as" after "no N" is a conjunction, not the name marker. "There was no doubt
+# as Hogwarts grew that ..." was ~E!(hogwarts), n, NO_CHECK_REQUIRED.
+@pytest.mark.parametrize("text", [
+    "There was no doubt as Hogwarts grew that the school was old.",
+    "There was no question as Gandalf left that Narnia was far away.",
+])
+def test_bare_as_is_not_an_existence_denial(c008_pipeline, text):
+    r, c = run(text)
+    assert not (c == "n" and r.subjects and str(r.formula).startswith("~E!"))
+    assert c008_pipeline.run(text).outcome is not VerificationOutcome.NO_CHECK_REQUIRED
+
+
+@pytest.mark.parametrize("text,subject", [
+    # Must NOT change: the ruled L-19 forms.
+    ("There is no such school as Hogwarts.", "hogwarts"),
+    ("There was no such place as Narnia.", "narnia"),
+    ("There is no wizard called Gandalf in the Domesday Book.", "gandalf"),
+    ("There is no realm named Rivendell.", "rivendell"),
+])
+def test_l19_forms_unchanged(text, subject):
+    r, c = run(text)
+    assert c == "n" and r.subjects == [subject]
+
+
+# V-088 (queue run, Q-013 probe, 24 Dec): "A; B" is a conjunction (R5), so a
+# semicolon ends a conditional's consequent and B is loaded on its own.
+@pytest.mark.parametrize("text", [
+    "If Hogwarts exists, it is a school; Ostermark Industries is a company.",
+    "If Hogwarts exists, it is a school; Gandalf is a wizard.",
+    "Narnia does not exist; Ostermark Harbour is a port.",
+])
+def test_semicolon_ends_the_clause(c008_pipeline, text):
+    # The conjunction is loaded and every subject is looked up (the engine's
+    # conjunction rule), so the text is blocked whichever name fails first.
+    r = c008_pipeline.run(text)
+    assert r.characteristic == "e"
+    assert r.outcome in (VerificationOutcome.REFUSAL, VerificationOutcome.NOT_EXISTS)
+    assert "Ostermark Industries" not in r.unchecked_entity_candidates
+
+
+@pytest.mark.parametrize("text,outcome", [
+    # Must NOT change: the conditional alone stays n (R6), and two loaded
+    # clauses with existing names stay VERIFIED.
+    ("If Hogwarts exists, it is a school.", "NO_CHECK_REQUIRED"),
+    ("Isaac Newton was a physicist; Marie Curie was a chemist.", "VERIFIED"),
+])
+def test_semicolon_must_not_change(c008_pipeline, text, outcome):
+    assert c008_pipeline.run(text).outcome.name == outcome
+
+
+# V-088 (queue run, Q-013 probe, 24 Dec): one run() call reads one sentence.
+# Text with several sentences took the first sentence's loading, so "If
+# Hogwarts exists, it is a school. Zarkon Industries is a company." was
+# NO_CHECK_REQUIRED with the second name unchecked. Now refused, both modes.
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("text", [
+    "If Hogwarts exists, it is a school. Ostermark Industries is a company.",
+    "Isaac Newton was a physicist. Marie Curie was a chemist.",
+    "Is Narnia real? Gandalf says so.",
+    "Hogwarts does not exist! Gandalf is a wizard.",
+])
+def test_several_sentences_refused(c008_pipeline, text, strict):
+    r = c008_pipeline.run(text, strict=strict)
+    assert r.outcome is VerificationOutcome.REFUSAL and r.error_code == "VERA-008"
+
+
+@pytest.mark.parametrize("text,n", [
+    # Must NOT change: one sentence, with titles, initials, abbreviations,
+    # decimals and a final full stop.
+    ("Isaac Newton was a physicist.", 1),
+    ("Dr. Watson met Isaac Newton.", 1),
+    ("A. Einstein was a physicist.", 1),
+    ("The U.S. Senate met in Wellington.", 1),
+    ("Aspirin lowers fever by 4.2 per cent.", 1),
+    ("Isaac Newton wrote Principia Mathematica, e.g. in Latin.", 1),
+    ("", 0),
+    ("Isaac Newton was a physicist. Marie Curie was a chemist.", 2),
+])
+def test_count_sentences(text, n):
+    from vera.vera_pipeline import count_sentences
+    assert count_sentences(text) == n
+
+
+def test_one_sentence_not_refused_for_length(c008_pipeline):
+    # Must NOT change: an abbreviation inside one sentence is not a boundary.
+    r = c008_pipeline.run("Isaac Newton, i.e. the physicist, was born in Wellington.")
+    assert r.error_code != "VERA-008"
+
+
+# V-088, C011 P157's form: L-45 and L-39 with a perfect auxiliary ("as X has
+# made clear", "As X has noted"). Reported speech, loaded through the source,
+# both source and subject checked.
+@pytest.mark.parametrize("text,subjects", [
+    ("Narnia is not real, as the Royal Society has made clear.", {"royal society", "narnia"}),
+    ("Hogwarts does not exist, as Isaac Newton had noted.", {"isaac newton", "hogwarts"}),
+    ("As Marie Curie has pointed out, Wellington is a city.", {"marie curie", "wellington"}),
+])
+def test_perfect_reporting_verb_is_reported_speech(text, subjects):
+    r, c = run(text)
+    assert c == "e" and subjects <= set(r.subjects)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_perfect_reporting_verb_pipeline(c008_pipeline, strict):
+    r = c008_pipeline.run("Narnia is not real, as the Royal Society has made clear.", strict=strict)
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: "as" + a clause that is not a report stays outside L-45.
+    "Narnia is not real, as Wellington has grown.",
+    "Hogwarts does not exist, as the novels have shown nothing.",
+])
+def test_perfect_non_report_unchanged(text):
+    r, c = run(text)
+    assert c == "n"
+
+
+# L-19 with a name written with "the" (L-46): "no such P as the X" (C011 P085).
+def test_l19_with_the_before_name():
+    r, c = run("There is no such organisation as the Ostermark Foundation in the register.")
+    assert c == "n" and r.subjects == ["ostermark foundation"]
+
+
+def test_l19_with_the_before_common_noun_unchanged():
+    # Must NOT change: "the foundation" is no name, so the L-19 rule does not apply.
+    r, c = run("There is no such organisation as the foundation.")
+    assert not (c == "n" and str(r.formula).startswith("~E!"))
+
+
+# L-24 (V-074): "Unlike X, Y is not P": P(x) & ¬P(y), loaded, both checked.
+@pytest.mark.parametrize("text,subjects", [
+    ("Unlike Wellington, Hogwarts is not a city.", ["wellington", "hogwarts"]),
+    ("Unlike Isaac Newton, Gandalf is not a physicist.", ["isaac newton", "gandalf"]),
+    ("Unlike the Royal Society, Narnia is not covered by the register.", ["royal society", "narnia"]),
+])
+def test_unlike_both_checked(text, subjects):
+    r, c = run(text)
+    assert c == "e" and r.subjects == subjects
+    assert r.entity_candidates == []
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_unlike_pipeline(c008_pipeline, strict):
+    assert c008_pipeline.run("Unlike Wellington, Hogwarts is not a city.",
+                             strict=strict).outcome is VerificationOutcome.NOT_EXISTS
+    assert c008_pipeline.run("Unlike Hogwarts, Wellington is not a school.",
+                             strict=strict).outcome is VerificationOutcome.NOT_EXISTS
+    assert c008_pipeline.run("Unlike Isaac Newton, Marie Curie is not a physicist.",
+                             strict=strict).outcome is VerificationOutcome.VERIFIED
+
+
+def test_unlike_other_shapes_not_the_ruled_form():
+    # Must NOT change: a positive main clause or a common-noun X is not L-24;
+    # the rule leaves it, and the names in it are still looked up.
+    r, _ = run("Unlike Wellington, Hogwarts is a school.")
+    assert not str(r.formula).startswith("(IsASchool(wellington)")
+    r, _ = run("Unlike most cities, Wellington is not small.")
+    assert "most cities" not in r.subjects
+
+
+# L-16 as revised (V-121): "Only X is P": P(x) & Ay(P(y) > y = x), loaded, X checked.
+@pytest.mark.parametrize("text,subject", [
+    ("Only Isaac Newton wrote Principia Mathematica.", "isaac newton"),
+    ("Only Hogwarts teaches magic.", "hogwarts"),
+    ("Only the Royal Society keeps minutes.", "royal society"),
+    ("Only Wellington is a capital.", "wellington"),
+])
+def test_only_x_is_p(text, subject):
+    r, c = run(text)
+    assert c == "e" and r.subjects == [subject]
+    assert "∀" in str(r.formula)
+    assert not any(cand.lower().startswith("only") for cand in r.entity_candidates)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_only_pipeline(c008_pipeline, strict):
+    assert c008_pipeline.run("Only Hogwarts teaches magic.", strict=strict).outcome is VerificationOutcome.NOT_EXISTS
+    assert c008_pipeline.run("Only Wellington is a capital.", strict=strict).outcome is VerificationOutcome.VERIFIED
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: "Only" with a bare plural or a denial of existence is
+    # not the ruled shape and is not rewritten.
+    "Only birds fly.",
+    "Only Hogwarts does not exist.",
+])
+def test_only_other_shapes_unchanged(text):
+    r, _ = run(text)
+    assert "Identical" not in str(r.formula)

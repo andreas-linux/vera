@@ -39,6 +39,38 @@ from .name_tokeniser import build_lexicon, find_names
 
 
 # =============================================================================
+# One sentence per call
+# =============================================================================
+# The gate reads its input as one formula. Text with more than one sentence
+# would get one verdict for all of it, and a conditional first sentence made
+# the whole text n-type, leaving the next sentence's names unchecked in default
+# mode (a false allow under NTP found by the queue run of 24 Dec, V-088;
+# design note Q-013 section 5.7). Such text is refused, never read as one.
+# A boundary is ".", "!" or "?" followed by space and a capital letter, a
+# digit or an opening quote, except after a title, an initial or a listed
+# abbreviation ("Dr. Who", "A. Einstein", "U.S. law").
+_ABBREVIATIONS = {"dr", "mr", "mrs", "ms", "prof", "inc", "ltd", "co", "st", "no",
+                  "vs", "e.g", "i.e", "etc", "jr", "sr", "u.s", "u.k", "n.z", "mt", "ft"}
+_SENTENCE_END = re.compile(r"(?<=[.!?])[\"'”’)]*\s+(?=[\"'“‘(]?[A-Z0-9])")
+
+
+def count_sentences(text: str) -> int:
+    """Number of sentences in `text` by the boundary rule above (0 for blank text)."""
+    pieces = _SENTENCE_END.split(re.sub(r"\s+", " ", text).strip())
+    count, buf = 0, ""
+    for piece in pieces:
+        if not piece:
+            continue
+        buf = f"{buf} {piece}" if buf else piece
+        last = buf.rstrip(".!?\"'”’)").rsplit(" ", 1)[-1].lower()
+        if buf.endswith(".") and (last in _ABBREVIATIONS or (len(last) == 1 and last.isalpha())):
+            continue
+        count += 1
+        buf = ""
+    return count + (1 if buf else 0)
+
+
+# =============================================================================
 # Response Types
 # =============================================================================
 
@@ -332,6 +364,34 @@ class VERAPipeline:
         # Step 1: Parse natural language
         # ----------------------------------------------------------------
         step += 1
+        n_sentences = count_sentences(query)
+        if n_sentences > 1:
+            audit.append(AuditStep(
+                step_number=step,
+                layer="FormulaParser",
+                action="Count sentences (one sentence per call)",
+                input_value=query,
+                output_value=f"{n_sentences} sentences",
+                rule_applied="One formula per call: text with more than one sentence is not read as one",
+            ))
+            elapsed = (datetime.now(timezone.utc) - start).total_seconds() * 1000
+            return VerifiedResponse(
+                run_id=run_id,
+                query=query,
+                outcome=VerificationOutcome.REFUSAL,
+                characteristic=Characteristic.E.value,
+                subjects=[],
+                existence_results=[],
+                audit_trail=audit,
+                summary=(
+                    f"REFUSAL (VERA-008): the input holds {n_sentences} sentences. The gate reads one "
+                    f"sentence per call and gives one verdict for it; several sentences read as one "
+                    f"formula could leave names unchecked. Check each sentence on its own."
+                ),
+                error_code="VERA-008",
+                processing_time_ms=round(elapsed, 2),
+                strict=strict,
+            )
         parse_query = query
         splits = self.parser.uncommaed_reported_splits(query)
         if splits is not None:
