@@ -8,7 +8,8 @@ evidence, which components it has and which interfaces a caller can rely on. It 
 was not built; they are kept for the record in [archive/](archive/README.md). Every statement about
 the engine below was checked by running it or by a named test at the engine version this release is
 built from. The vision and principles are in [ARCHITECTURE_VISION.md](ARCHITECTURE_VISION.md); the
-sentence conventions the engine follows are in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md).
+sentence conventions the engine follows are in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md);
+the status of every requirement is in [REQUIREMENTS_CATALOGUE.md](REQUIREMENTS_CATALOGUE.md).
 
 ## 1. Business architecture
 
