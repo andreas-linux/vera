@@ -1667,3 +1667,32 @@ def test_one_sentence_not_refused_for_length(c008_pipeline):
     # Must NOT change: an abbreviation inside one sentence is not a boundary.
     r = c008_pipeline.run("Isaac Newton, i.e. the physicist, was born in Wellington.")
     assert r.error_code != "VERA-008"
+
+
+# V-088, C011 P157's form: L-45 and L-39 with a perfect auxiliary ("as X has
+# made clear", "As X has noted"). Reported speech, loaded through the source,
+# both source and subject checked.
+@pytest.mark.parametrize("text,subjects", [
+    ("Narnia is not real, as the Royal Society has made clear.", {"royal society", "narnia"}),
+    ("Hogwarts does not exist, as Isaac Newton had noted.", {"isaac newton", "hogwarts"}),
+    ("As Marie Curie has pointed out, Wellington is a city.", {"marie curie", "wellington"}),
+])
+def test_perfect_reporting_verb_is_reported_speech(text, subjects):
+    r, c = run(text)
+    assert c == "e" and subjects <= set(r.subjects)
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_perfect_reporting_verb_pipeline(c008_pipeline, strict):
+    r = c008_pipeline.run("Narnia is not real, as the Royal Society has made clear.", strict=strict)
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: "as" + a clause that is not a report stays outside L-45.
+    "Narnia is not real, as Wellington has grown.",
+    "Hogwarts does not exist, as the novels have shown nothing.",
+])
+def test_perfect_non_report_unchanged(text):
+    r, c = run(text)
+    assert c == "n"

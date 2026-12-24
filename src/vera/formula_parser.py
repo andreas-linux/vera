@@ -975,11 +975,18 @@ class FormulaParser:
         r"(?:notes|noted|says|said|states|stated|reports|reported|confirms|confirmed|records|"
         r"recorded|observes|observed|explains|explained|argues|argued|writes|wrote|claims|claimed|"
         r"mentions|mentioned|remarks|remarked|acknowledges|acknowledged|points\s+out|pointed\s+out)")
-    _AS_FRONTED = re.compile(r"^as\s+([^,]+?)\s+" + _AS_REPORT_VERBS + r",\s+(.+)$", re.IGNORECASE)
+    # A perfect auxiliary may stand before the reporting verb ("As X has
+    # noted", "A, as X has made clear"): the same reported speech in another
+    # tense. Without it C011 P157 "Quellium is not real, as the Westmere Audit
+    # Office has made clear." stayed a bare ~E!(x), n, with the source never
+    # checked (a false allow under NTP, V-088).
+    _AS_PERFECT = r"(?:(?:has|have|had)\s+)?"
+    _AS_FRONTED = re.compile(r"^as\s+([^,]+?)\s+" + _AS_PERFECT + _AS_REPORT_VERBS + r",\s+(.+)$",
+                             re.IGNORECASE)
     # L-45: "A, as X confirms", "A, as X makes clear", "A, as X reports". The
     # main clause A holds no comma, so the trailing clause is the whole rest.
     _AS_TRAILING = re.compile(
-        r"^(?!as\b)([^,]+),\s+as\s+([^,]+?)\s+(?:" + _AS_REPORT_VERBS[3:-1]
+        r"^(?!as\b)([^,]+),\s+as\s+([^,]+?)\s+" + _AS_PERFECT + r"(?:" + _AS_REPORT_VERBS[3:-1]
         + r"|makes\s+clear|made\s+clear|makes\s+plain|made\s+plain)$", re.IGNORECASE)
     _SAID_BY = re.compile(
         r"^(.+?)\s+(is|are|was|were)\s+said\s+by\s+([^,]+?)\s+to\s+(have|be|\w+)\b\s*([^,]*)$",
