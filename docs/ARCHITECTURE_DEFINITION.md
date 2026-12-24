@@ -11,7 +11,8 @@ built from. The vision and principles are in [ARCHITECTURE_VISION.md](ARCHITECTU
 sentence conventions the engine follows are in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md);
 the status of every requirement is in [REQUIREMENTS_CATALOGUE.md](REQUIREMENTS_CATALOGUE.md);
 the gaps between this design and the engine are in [GAP_ANALYSIS.md](GAP_ANALYSIS.md); the risks
-to the release are in [RISK_REGISTER.md](RISK_REGISTER.md).
+to the release are in [RISK_REGISTER.md](RISK_REGISTER.md); the plan of work towards the release
+is in [STATEMENT_OF_ARCHITECTURE_WORK.md](STATEMENT_OF_ARCHITECTURE_WORK.md).
 
 ## 1. Business architecture
 
