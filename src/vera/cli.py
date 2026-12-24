@@ -87,7 +87,7 @@ def _open_service(args) -> EVerificationService:
 
 
 def _print(obj, as_json: bool, text: str) -> None:
-    print(json.dumps(obj, indent=2, ensure_ascii=False) if as_json else text)
+    print(json.dumps(obj, indent=2, ensure_ascii=not _stdout_is_utf()) if as_json else text)
 
 
 # -----------------------------------------------------------------------------
@@ -127,7 +127,8 @@ def cmd_check(args) -> int:
                 d.pop("audit_trail", None)
             d["exit_code"] = code
             d["held_on_named_evidence"] = bool(held_on_named)
-            print(json.dumps(d, indent=2, ensure_ascii=False))
+            # Escaped JSON on a console that is not UTF-8, so the output stays valid JSON.
+            print(json.dumps(d, indent=2, ensure_ascii=not _stdout_is_utf()))
         else:
             verdict = {EXIT_ALLOWED: "ALLOWED", EXIT_BLOCKED: "BLOCKED",
                        EXIT_NOT_EVALUATED: "NOT EVALUATED"}[code]
@@ -282,7 +283,7 @@ def cmd_import_citations(args) -> int:
     d["corpus"] = stats
     _write_report(args.report, d)
     if args.json:
-        print(json.dumps(d, indent=2, ensure_ascii=False))
+        print(json.dumps(d, indent=2, ensure_ascii=not _stdout_is_utf()))
     else:
         print(f"files {d['files']}, numbered lines {d['numbered_lines']}, "
               f"parsed {d['parsed']} ({d['deep_links']} deep, {d['root_links']} front-page only), "
@@ -316,7 +317,7 @@ def cmd_import_table(args) -> int:
         print(f"vera: no table in {args.file} has a column named {args.name_column!r}",
               file=sys.stderr)
         return 1
-    print(json.dumps(d, indent=2, ensure_ascii=False) if args.json else
+    print(json.dumps(d, indent=2, ensure_ascii=not _stdout_is_utf()) if args.json else
           f"tables {d['tables_matched']}, rows {d['rows_read']}, refused {dict(d['rows_refused'])}, "
           f"candidates added {d['candidates_added']} (already present {d['candidates_already_present']}), "
           f"promoted {promoted}")
@@ -465,7 +466,27 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _stdout_is_utf() -> bool:
+    enc = (getattr(sys.stdout, "encoding", None) or "").lower().replace("-", "").replace("_", "")
+    return enc.startswith("utf")
+
+
+def _safe_streams() -> None:
+    """A console that cannot encode the logic symbols (cp1252 on Windows) made
+    `vera check` raise UnicodeEncodeError after the verdict line, and print
+    nothing with --json. Characters the stream cannot encode are written as
+    escapes instead; no verdict or exit code changes."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(errors="backslashreplace")
+            except (ValueError, OSError):
+                pass
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    _safe_streams()
     args = build_parser().parse_args(argv)
     for name, default in (("db", None), ("with_demo", False), ("json", False),
                           ("read_only", False)):
