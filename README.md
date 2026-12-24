@@ -32,7 +32,8 @@ sentence forms below, and a refusal, never a guess, when it cannot decide.
   things (the D-Service), checking whole documents or a language model's output, any hosted
   service or web API.
 
-How these lists were measured, and on what, is in [docs/EVALUATION.md](docs/EVALUATION.md).
+How the engine is evaluated, and the figures we have, are in [docs/EVALUATION.md](docs/EVALUATION.md).
+The figures for each form behind these lists are not yet published.
 
 ## Five-minute start
 
