@@ -18,8 +18,9 @@ hallucinations.
 sentence forms below, and a refusal, never a guess, when it cannot decide.
 
 - **Promised forms.** Negated predications ("X is not a P", "X was never P", "X is no longer P");
-  sentences whose subject is a definite description ("The N ..."), which are blocked because a
-  description is not a name the corpus can look up; passive, perfect and modal forms.
+  sentences whose subject is a definite description ("The N ..."), which are blocked: the
+  description is looked up like a name, and unless the corpus has an entry for it the sentence is
+  refused; passive, perfect and modal forms.
 - **Handled, with frequent refusals.** Reported speech ("According to X, ..."), coordination
   ("and", "or", "but", "unlike"), simple predications and comparisons, existence claims,
   conditionals and "unless", "neither ... nor" and "only", sentences that open with a fronted
@@ -143,12 +144,13 @@ The verdicts:
 | NO_CHECK_REQUIRED | n-type, nothing presupposed (default mode) | 0 (allowed) |
 | NOT_EXISTS | a subject is recorded as not existing | 1 (blocked) |
 | REFUSAL | a subject is not evidenced either way, or cannot be looked up | 1 (blocked) |
-| PARSE_FAILED | the sentence could not be read | 2 (not evaluated; treat as blocked) |
+| ERROR | the sentence could not be read (error code VERA-005) | 2 (not evaluated; treat as blocked) |
 
 V.E.R.A. fails closed: a check that cannot run blocks. Add `--require-resolvable` to block a
 VERIFIED result whose evidence is a source identified only by name, with nothing to re-read.
 `--audit` prints every step with the rule applied, and `--json` gives the result in machine-readable
-form.
+form. The JSON and the audit trail also show the confidence and reliability values stored with
+each corpus entry; no verdict depends on them.
 
 ## The corpus, and loading your own
 
@@ -159,7 +161,7 @@ trying the tool; it is not a knowledge base. Build your own, with a source for e
 $ vera --db corpus.db corpus init
 created corpus corpus.db: schema v3, migrations applied [1, 2, 3]; 0 entities
 $ vera --db corpus.db corpus add "Wainuiomata" --type PLACE --status EXISTS --url https://en.wikipedia.org/wiki/Wainuiomata
-Added Wainuiomata as ent-be7ccea9c195
+added Wainuiomata as ent-a15dcfb66933
 $ vera --db corpus.db check "Wainuiomata is a valley."
 ALLOWED  VERIFIED
   Statement:      Wainuiomata is a valley.
@@ -220,6 +222,8 @@ against a small fixture) are in [docs/EVALUATION.md](docs/EVALUATION.md).
   refusal.
 - One English sentence at a time, read by patterns, not by a full grammar. The subject can be
   misread, especially in questions; when that happens the sentence is usually refused.
+- A name is recognised by its capital letter. A name written in lower case outside the subject is
+  not looked up: "Aspirin is more effective than zarkonite." is allowed on Aspirin alone.
 - Many bare plural generics ("Birds fly.") are refused at present, although they presuppose no
   existence.
 - Identity: names are matched through aliases in the corpus. The relations of weak and strong

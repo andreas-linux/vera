@@ -34,7 +34,7 @@ After `pip install -e ".[test]"` at the top of the repository:
 python -m vera.demo_first_query
 ```
 
-It runs five sentences against the built-in demonstration corpus and ends with
+It runs five sentences against the built-in demonstration corpus, and its summary reports
 `5/5 demos produced expected outcomes`. The demonstration corpus is a handful of entries for
 trying the tool, not a knowledge base.
 

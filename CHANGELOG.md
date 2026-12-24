@@ -112,6 +112,9 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
   does not make, and no longer crashes on a console that cannot print UTF-8 (unprintable logic
   symbols are shown as `?`). Module docstrings describe the pipeline as it runs, without the
   "triple-layer" identity service, which is not implemented.
+- `docs/README_krampitz.md` describes the analyser as it is (no "triple-layer" system, no REST
+  endpoint, no test count), with an example that runs; `KrampitzAPI` is documented as an
+  in-process dictionary call, not a web API.
 
 ### Fixed
 - A statement resting only on a named source was reported as "confirmed to exist". It now reads
@@ -147,6 +150,8 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
 ### Known limits in 0.2.0
 - It checks existence, not truth: "Aspirin is a planet." is allowed when the corpus has Aspirin.
 - Many bare plural generics ("Birds fly.") are refused, although they presuppose no existence.
+- A name written in lower case outside the subject is not looked up ("Aspirin is more effective
+  than zarkonite." is allowed on Aspirin alone).
 - Weak and strong indiscernibility (Wessel's D1 to D4) are not implemented; `vera identity` reports
   a shared corpus record as the same entity without further reasoning.
 - The engine's message for a sentence that is not loaded says "logically valid"; it means only that
@@ -156,8 +161,8 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
 
 ### What changed and why
 
-Complete as of slice 3 of 7 of our review of the 2026 articles and architecture documents. This
-section will be finished before the release.
+Built from our full review of the 2026 articles, architecture documents and session notes
+(completed 24 December 2026).
 
 Between January and June 2026 the TOGAF architecture documents, the 0.1 materials and the
 V.E.R.A. Saturday articles described more than the code ever held. 0.2.0 states what the code
@@ -181,7 +186,20 @@ was described and is not in 0.2.0:
   identicals were described for later phases and are not implemented. A definite description is
   looked up as written, like a name. Deferred.
 - **Wikidata.** A corpus loaded from Wikidata was described, in one article as already loaded. No
-  Wikidata import exists. It remains an intention.
+  Wikidata import exists. It remains an intention. The corpus is a small built-in demonstration
+  corpus or a file you build; entries may carry Wikidata identifiers, but nothing is fetched.
+- **Checking facts, reasoning and whole outputs.** Some articles said V.E.R.A. catches wrong
+  predicates, dates and editions, checks a reasoning chain, or checks every claim in a model's
+  output. It checks one sentence at a time, and only whether the things the sentence names are
+  evidenced: "Aspirin is a planet." is allowed when the corpus has Aspirin. Checking predicates
+  and whole documents is outside 0.2.0; document and citation checks are planned work.
+- **No score.** Articles said a verdict carries no confidence score. The verdict depends on no
+  score, but the JSON output and the audit trail show the corpus's confidence and reliability
+  values for each entry. They are kept as information.
+- **"n" glossed as "valid".** Articles and the engine's own message for a sentence that is not
+  existentially loaded described it as logically valid, necessary or certain. Under Wessel's rules
+  n means only that the sentence presupposes no existence. The documentation now says so; the
+  engine message is listed under Known limits until it is reworded.
 - **Claim extraction.** From April 2026 the articles promised a claim extractor, and Episode 21
   (June 2026) described `claim_extractor.py` version 0.1.0 as shipping in this repository. It was
   never committed: the repository has no commit between 16 March and 7 July 2026, and no such file
@@ -189,17 +207,20 @@ was described and is not in 0.2.0:
   part of 0.2.0 as of this entry.
 - **Figures.** Test counts, requirement counts, scores and percentages about V.E.R.A. were quoted
   in the articles and in earlier documents without a measurement we can find or repeat. They have
-  been removed and are not repeated here. The test counts in the 0.1.0 entry below are removed for
+  been removed and are not repeated here. This includes two percentage figures for the effect of
+  checking, first published in an article of 4 July 2026 and repeated in later articles: they were
+  quoted without a measurement, none was found anywhere we searched, and they are withdrawn. The
+  test counts in the 0.1.0 entry below are removed for
   the same reason: the shipped test file could not even be collected (see Fixed). Figures about
   0.2.0 appear only in [docs/EVALUATION.md](docs/EVALUATION.md), each with its set, date, engine
   commit and limits.
-- **"Eliminates hallucinations."** The package docstring said so; the articles say it does not.
-  The docstring is corrected; the other places that still say it are corrected before the release.
+- **"Eliminates hallucinations."** The package docstring and the package README said so; the
+  articles say it does not. Both are corrected, and no public file in this release makes the claim.
 
 ## [0.1.0] - 2026-01-30
 
 Kept as written at the time, except that the test counts are removed (see "What changed and why"
-under 0.2.0) and two corrections are marked.
+under 0.2.0) and three corrections are marked.
 
 ### Added
 - **Layer 1: Krampitz Load Analyzer**
@@ -216,7 +237,8 @@ under 0.2.0) and two corrections are marked.
   - Test suite
 
 - **Layer 2: E! Verification Service**
-  - SQLite-based E! Corpus schema (PostgreSQL compatible)
+  - SQLite-based E! Corpus schema (PostgreSQL compatible) (correction, 0.2.0: no PostgreSQL
+    driver or test exists in the repository; the corpus is SQLite only)
   - Entity, Alias, Provenance, Property, IdentityRelation tables
   - exists() API with fuzzy matching and alias support
   - resolve_identity() implementing D1-D4 relations (correction, 0.2.0: alias matching with

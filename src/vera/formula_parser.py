@@ -2743,7 +2743,7 @@ class NTPPipeline:
 # =============================================================================
 
 def run_parser_tests():
-    """Run comprehensive parser test suite."""
+    """Run the embedded parser test suite."""
     parser = FormulaParser()
     analyzer = KrampitzAnalyzer()
     

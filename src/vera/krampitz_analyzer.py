@@ -661,23 +661,23 @@ def run_test_suite():
 
 
 # =============================================================================
-# API Interface (for integration with V.E.R.A. services)
+# Dictionary interface
 # =============================================================================
 
 class KrampitzAPI:
     """
-    REST-like API interface for the Krampitz Analyzer.
-    Matches IF-003 specification from VERA_Interface_Specifications_v1.0
+    Returns an analysis as a plain dictionary, in the shape of interface IF-003
+    of the January 2026 interface draft (docs/archive/). No HTTP server or web
+    API exists; this is an in-process Python call.
     """
-    
+
     def __init__(self):
         self.analyzer = KrampitzAnalyzer()
-    
+
     def analyze(self, formula: Formula) -> dict:
         """
-        POST /api/v1/krampitz/analyze equivalent
-        
-        Returns response matching the interface specification.
+        Analyse a formula and return its characteristic, rule chain and
+        subformula analysis as a dictionary.
         """
         result = self.analyzer.analyze(formula)
         return {

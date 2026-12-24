@@ -12,8 +12,9 @@ and its fixes. That limitation stands beside every table below.
 
 ### The fixture
 A frozen list of 83 entities: 56 that exist, each with a resolvable public reference; 15 that do
-not exist (fictional or mythical); and 12 invented names with no evidence either way. The engine is
-run against a corpus built from this list and nothing else. A name not in the corpus is UNKNOWN, and
+not exist (fictional or mythical); and 12 invented entities recorded as existing on named-only
+evidence (a source identified by name, with nothing to re-read), which test the evidence basis the
+engine reports. The engine is run against a corpus built from this list and nothing else. A name not in the corpus is UNKNOWN, and
 an UNKNOWN name in an existentially loaded sentence is refused.
 
 ### Two readings of every sentence
@@ -63,7 +64,10 @@ information, not as a regression.
   when the gold says allow). A wrong verdict is an error.
 - **Refusal:** REFUSAL on a sentence whose gold outcome is allow. A refusal is a failure to help,
   not an error: the engine declined because it could not establish existence.
-- **PARSE_FAILED** counts as a block and as a refusal.
+- **PARSE_FAILED** counts as a block and as a refusal. The engine of this version never returns
+  PARSE_FAILED: a sentence it cannot read is reported as ERROR (error code VERA-005, "not
+  evaluated", exit code 2). The harness keeps ERROR on a line of its own, outside the false-block
+  count; no results file behind this document records an ERROR.
 - **Loading agreement:** the engine's e or n characteristic equals the gold loading label.
 - **Label-free checks** read no gold label at all. M1: prefixing "It is not the case that" to a
   sentence gives the opposite characteristic (rules R2 and R3). M2: prefixing it twice gives the
