@@ -143,7 +143,7 @@ The verdicts:
 | VERIFIED | e-type, every subject evidenced as existing | 0 (allowed) |
 | NO_CHECK_REQUIRED | n-type, nothing presupposed (default mode) | 0 (allowed) |
 | NOT_EXISTS | a subject is recorded as not existing | 1 (blocked) |
-| REFUSAL | a subject is not evidenced either way, or cannot be looked up | 1 (blocked) |
+| REFUSAL | a subject is not evidenced either way, or cannot be looked up; or the input holds more than one sentence (error code VERA-008) | 1 (blocked) |
 | ERROR | the sentence could not be read (error code VERA-005) | 2 (not evaluated; treat as blocked) |
 
 V.E.R.A. fails closed: a check that cannot run blocks. Add `--require-resolvable` to block a
@@ -194,6 +194,22 @@ VERIFIED resolvable
 `VERAPipeline(db_path="corpus.db", seed=False)` uses your own corpus instead of the demonstration
 one; `run(sentence, strict=True)` is strict mode.
 
+`vera.claim_extractor` splits longer text, or JSON returned by a tool call, into single claims.
+It reads each sentence with the same parser, reports its subjects, its names, its characteristic
+and whether it needs an existence check, skips questions, and looks nothing up; each claim then
+goes to `run()` for its verdict:
+
+```
+$ python -c "from vera import ClaimExtractor; r = ClaimExtractor().extract('Aspirin is an analgesic. Sherlock Holmes might live in London. It is not the case that Zarkonite is a mineral. Is Aspirin a planet?'); [print(c.claim_id, c.characteristic, c.requires_e_check, c.names, c.hedged) for c in r.claims]; print('skipped:', r.skipped_lines)"
+CLM-0001 e True ['Aspirin'] False
+CLM-0002 e True ['Sherlock Holmes', 'London'] True
+CLM-0003 n False ['Zarkonite'] False
+skipped: ['Is Aspirin a planet?']
+```
+
+A hedge ("might", "reportedly") is recorded but changes nothing: the hedged sentence is checked
+like any other.
+
 V.E.R.A. also runs as an MCP server over stdio, so an MCP client can check a statement or a name
 before asserting it. It needs the MCP SDK, installed with the `mcp` extra; the server is
 read-only apart from the corpus's audit log, and offers `check_statement`, `check_existence`,
@@ -220,8 +236,9 @@ against a small fixture) are in [docs/EVALUATION.md](docs/EVALUATION.md).
 - It checks existence, not truth. "Aspirin is a planet" is allowed when the corpus has Aspirin.
 - The corpus decides. An entry with a wrong status gives a wrong verdict; a missing entry gives a
   refusal.
-- One English sentence at a time, read by patterns, not by a full grammar. The subject can be
-  misread, especially in questions; when that happens the sentence is usually refused.
+- One English sentence at a time, read by patterns, not by a full grammar; input with more than
+  one sentence is refused. The subject can be misread, especially in questions; when that happens
+  the sentence is usually refused.
 - A name is recognised by its capital letter. A name written in lower case outside the subject is
   not looked up: "Aspirin is more effective than zarkonite." is allowed on Aspirin alone.
 - Many bare plural generics ("Birds fly.") are refused at present, although they presuppose no
@@ -234,7 +251,8 @@ against a small fixture) are in [docs/EVALUATION.md](docs/EVALUATION.md).
 ## What changed since 0.1
 
 - One corpus on one schema with migrations; every entry carries a resolvable or named source.
-- A `vera` command line, corpus import from citations and tables, and an MCP server.
+- A `vera` command line, corpus import from citations and tables, an MCP server, and a claim
+  extractor.
 - A strict mode, and many more sentence forms read according to written conventions.
 - Fixes that make the package install and import, and tests that run in CI.
 - Claims made around 0.1 that the code did not bear out have been withdrawn.

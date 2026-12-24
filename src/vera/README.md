@@ -19,6 +19,7 @@ language model, and does not check whether a property is true.
 | `e_verification_service.py` | the E! Corpus: entities, aliases, existence status and provenance in SQLite |
 | `corpus_schema.py` | the corpus schema and its migrations |
 | `name_tokeniser.py` | finds every name in a sentence for strict mode, without parsing it |
+| `claim_extractor.py` | splits text or tool-call JSON into single claims with their names and characteristic; looks nothing up |
 | `importers.py` | builds corpus entries from numbered citations, and candidates from Markdown tables |
 | `cli.py` | the `vera` command line |
 | `mcp_server.py` | the `vera-mcp` server for MCP clients (needs the `mcp` extra) |

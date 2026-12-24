@@ -43,6 +43,14 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
 - **`--read-only`**: opens the corpus without writing (no audit log), for a file on a share that
   cannot take SQLite writes. A corpus that cannot be read or written gives "not evaluated"
   (exit code 2), never a verdict.
+- **One sentence per check.** Input that holds more than one sentence is refused with error code
+  VERA-008 (exit code 1), instead of being read as one formula that could leave the names of the
+  later sentences unchecked. Check each sentence on its own.
+- **`vera.claim_extractor`**: `ClaimExtractor().extract(text)` splits text, or JSON returned by a
+  tool call, into claims and reports for each its subjects, every proper name in it, its
+  characteristic (e or n), whether it needs an existence check, and whether it is hedged
+  (information only). It reads each sentence with the engine's own parser, skips questions, and
+  looks nothing up: pass each claim to `vera check` or `VERAPipeline.run()` for a verdict.
 - **`evidence_basis`** on every result (resolvable, named, mixed, none), and
   `vera check --require-resolvable`, which blocks a VERIFIED result whose only evidence is a source
   identified by name, with nothing to re-read.
@@ -50,11 +58,15 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
   - "X is not a P", "X was never P", "X is no longer P", "X and Y have never P": a denial of a
     property, still existentially loaded, so X is checked.
   - Reported speech in its usual shapes ("According to X, A", "A, according to X", "As X notes, A",
-    "A is said by X to P", "A, as X confirms / makes clear / reports"): the source and the
-    reported subject are both checked. "According to X Y is P" without a comma is split only where
+    "A is said by X to P", "A, as X confirms / makes clear / reports", also with "has": "A, as X
+    has made clear", "As X has noted, A"): the source and the reported subject are both checked. "According to X Y is P" without a comma is split only where
     exactly one split gives two corpus names; otherwise it is refused (error code VERA-007).
   - Conditionals with or without "then", and "P unless Q", loaded or not by Wessel's rule R6.
   - "Neither X nor Y is P" over names: both are checked.
+  - "Only X is P": X is P and nothing else is; loaded, X is checked. "Unlike X, Y is not P": both
+    X and Y are checked.
+  - "A; B" is a conjunction of two clauses, so a semicolon ends a conditional's consequent: in
+    "If X exists, it is a P; Y is a Q" the second clause is loaded and Y is checked.
   - Quantified subjects: "Some", "Most", "Many", "Several", numerals and "At least n" are loaded;
     "All", "No", "At most n", "Fewer than n" and "Nobody / No one" are not. "Most of the S"
     and similar read as the plain quantifier. A class term ("scientists") is not looked up as an
@@ -135,8 +147,14 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
 - "was founded in X and later renamed Y" was split into two clauses with no subject in the second.
 - Several routes by which a sentence about an unknown or non-existent entity was allowed: a reported
   denial ("X is not real, according to Y"), a named "never" sentence after a comma clause, and a
-  trailing "as X makes clear" whose names went unchecked. Each now blocks unless the corpus
-  evidences the names.
+  trailing "as X makes clear" or "as X has made clear" whose names went unchecked, a clause after
+  a semicolon read as part of a conditional, and "no ... as X" read as a denial that X exists
+  without the word "such" ("There was no doubt as Hogwarts grew that ..."). Each now blocks unless
+  the corpus evidences the names. "There is no such P as X" is still a denial of existence.
+- On a console that cannot print UTF-8, `vera check` stopped with an encoding error after the
+  verdict line when the output held logic symbols, and exited 1 even for an allowed sentence;
+  `--json` printed nothing. Text output now shows such symbols as `\u` escapes, and `--json`
+  prints valid JSON with non-ASCII characters escaped; the exit code matches the verdict.
 
 ### Removed
 - `e_corpus.py` (merged into `e_verification_service.py`, see Changed).
@@ -156,8 +174,6 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
   a shared corpus record as the same entity without further reasoning.
 - The engine's message for a sentence that is not loaded says "logically valid"; it means only that
   the sentence presupposes no existence. V.E.R.A. does not judge validity.
-- On a console that cannot print UTF-8, `vera check` can fail after printing the verdict line
-  when the output contains logic symbols. Run Python with `-X utf8` until this is fixed.
 
 ### What changed and why
 
@@ -203,8 +219,10 @@ was described and is not in 0.2.0:
 - **Claim extraction.** From April 2026 the articles promised a claim extractor, and Episode 21
   (June 2026) described `claim_extractor.py` version 0.1.0 as shipping in this repository. It was
   never committed before 0.2.0: the repository has no commit between 16 March and 7 July 2026, and
-  no such file exists in any commit. A first committed version is being prepared on a separate
-  branch; it is not part of 0.2.0 as of this entry.
+  no such file exists in any commit. 0.2.0 carries the first committed version,
+  `vera.claim_extractor`. It keeps the class names and fields recorded for Episode 21, replaces
+  its six regular expressions with the engine's own parser, checks hedged sentences like any
+  other, and looks nothing up itself. Replaced by a new version.
 - **The hedge filter.** Episode 21 (June 2026) described a filter that set aside modal and hedged
   sentences ("might", "may", "reportedly") instead of checking them. 0.2.0 has no such filter: a
   hedged sentence is read and checked like any other, and the hedge is information only. "Sherlock
