@@ -168,8 +168,12 @@ _NUMERAL = (r"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thir
 PATTERN_RULES = [
     # "There is no P called X", "There is no such P as X" (ruling L-19,
     # V-063; Q-001 item 4): denial of the existence of X, ~E!(x), n (as L-10).
+    # "as" only after "such": L-19 names "no such P as X", and a bare "as"
+    # is also a conjunction ("There was no doubt as Hogwarts grew that ...",
+    # a false allow found by the queue run of 24 Dec, V-088).
     PatternRule(
-        r"^there\s+(?:is|are|exists?|was|were)\s+no\s+(?:such\s+)?(?:\w+[\w-]*\s+){1,3}?(?:called|named|as)\s+(.+)$",
+        r"^there\s+(?:is|are|exists?|was|were)\s+no\s+"
+        r"(?:such\s+(?:\w+[\w-]*\s+){1,3}?as|(?:such\s+)?(?:\w+[\w-]*\s+){1,3}?(?:called|named))\s+(.+)$",
         StatementType.SINGULAR_NEGATIVE,
         "extract_existence_denial_called",
         priority=103
@@ -694,6 +698,44 @@ class FormulaParser:
                 return result
 
         cased_text = re.sub(r'[.!]+$', '', re.sub(r'\s+', ' ', original.strip()))
+
+        # "A; B": two clauses joined by a semicolon are a conjunction (R5),
+        # loaded when either part is. Before this the semicolon stayed inside
+        # whatever pattern took A, so "If Hogwarts exists, it is a school;
+        # Zarkon Industries is a company" read B as part of the conditional's
+        # consequent, n-type, and Zarkon Industries went unchecked in default
+        # mode (a false allow found by the queue run of 24 Dec, V-088). The
+        # semicolon now ends A, whatever A is. Under a sentence-wide opener
+        # ("It is not the case that A; B") the opener keeps scope over the
+        # whole text and the conjunction is read inside it.
+        semi = re.match(r"^([^;]*[^;\s])\s*;\s*(\S.*)$", cased_text)
+        if semi and not self._OUTER_NEGATION_OPENER.match(cased_text):
+            left = self.parse(semi.group(1))
+            right = self.parse(semi.group(2))
+            warnings = []
+            parts = []
+            for text_part, res, side in ((semi.group(1), left, "left"), (semi.group(2), right, "right")):
+                if res.status == ParseStatus.FAILED or res.formula is None:
+                    parts.append(Predicate(self._to_predicate_name(text_part), [self._fresh_var()]))
+                    warnings.append(f"Could not parse {side} clause '{text_part}' of the semicolon")
+                else:
+                    parts.append(res.formula)
+                    warnings.extend(res.warnings)
+            subjects = list(dict.fromkeys(left.subjects + right.subjects))
+            result = ParseResult(
+                status=ParseStatus.SUCCESS if not warnings else ParseStatus.PARTIAL,
+                formula=Conjunction(parts[0], parts[1]),
+                statement_type=StatementType.CONJUNCTION,
+                original_text=original,
+                subjects=subjects,
+                predicates=list(dict.fromkeys(left.predicates + right.predicates)),
+                confidence=min(left.confidence, right.confidence) * 0.85,
+                warnings=warnings,
+                subject_guessed=left.subject_guessed or right.subject_guessed,
+            )
+            result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
+            result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
+            return result
 
         # "X is not real either", "Y did not visit Z either": the additive
         # "either" after a negation adds nothing to what is said, but it ended

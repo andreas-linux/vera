@@ -1577,3 +1577,93 @@ def test_removed_clause_e_type_unchanged(c008_pipeline):
     # Must NOT change: an e-type main clause already looks up every name.
     r = c008_pipeline.run("Isaac Newton is a physicist, but Gandalf is a wizard.")
     assert r.characteristic == "e" and r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+# V-088 (queue run probe, 24 Dec): L-19 "no such P as X" needs "such"; a bare
+# "as" after "no N" is a conjunction, not the name marker. "There was no doubt
+# as Hogwarts grew that ..." was ~E!(hogwarts), n, NO_CHECK_REQUIRED.
+@pytest.mark.parametrize("text", [
+    "There was no doubt as Hogwarts grew that the school was old.",
+    "There was no question as Gandalf left that Narnia was far away.",
+])
+def test_bare_as_is_not_an_existence_denial(c008_pipeline, text):
+    r, c = run(text)
+    assert not (c == "n" and r.subjects and str(r.formula).startswith("~E!"))
+    assert c008_pipeline.run(text).outcome is not VerificationOutcome.NO_CHECK_REQUIRED
+
+
+@pytest.mark.parametrize("text,subject", [
+    # Must NOT change: the ruled L-19 forms.
+    ("There is no such school as Hogwarts.", "hogwarts"),
+    ("There was no such place as Narnia.", "narnia"),
+    ("There is no wizard called Gandalf in the Domesday Book.", "gandalf"),
+    ("There is no realm named Rivendell.", "rivendell"),
+])
+def test_l19_forms_unchanged(text, subject):
+    r, c = run(text)
+    assert c == "n" and r.subjects == [subject]
+
+
+# V-088 (queue run, Q-013 probe, 24 Dec): "A; B" is a conjunction (R5), so a
+# semicolon ends a conditional's consequent and B is loaded on its own.
+@pytest.mark.parametrize("text", [
+    "If Hogwarts exists, it is a school; Ostermark Industries is a company.",
+    "If Hogwarts exists, it is a school; Gandalf is a wizard.",
+    "Narnia does not exist; Ostermark Harbour is a port.",
+])
+def test_semicolon_ends_the_clause(c008_pipeline, text):
+    # The conjunction is loaded and every subject is looked up (the engine's
+    # conjunction rule), so the text is blocked whichever name fails first.
+    r = c008_pipeline.run(text)
+    assert r.characteristic == "e"
+    assert r.outcome in (VerificationOutcome.REFUSAL, VerificationOutcome.NOT_EXISTS)
+    assert "Ostermark Industries" not in r.unchecked_entity_candidates
+
+
+@pytest.mark.parametrize("text,outcome", [
+    # Must NOT change: the conditional alone stays n (R6), and two loaded
+    # clauses with existing names stay VERIFIED.
+    ("If Hogwarts exists, it is a school.", "NO_CHECK_REQUIRED"),
+    ("Isaac Newton was a physicist; Marie Curie was a chemist.", "VERIFIED"),
+])
+def test_semicolon_must_not_change(c008_pipeline, text, outcome):
+    assert c008_pipeline.run(text).outcome.name == outcome
+
+
+# V-088 (queue run, Q-013 probe, 24 Dec): one run() call reads one sentence.
+# Text with several sentences took the first sentence's loading, so "If
+# Hogwarts exists, it is a school. Zarkon Industries is a company." was
+# NO_CHECK_REQUIRED with the second name unchecked. Now refused, both modes.
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("text", [
+    "If Hogwarts exists, it is a school. Ostermark Industries is a company.",
+    "Isaac Newton was a physicist. Marie Curie was a chemist.",
+    "Is Narnia real? Gandalf says so.",
+    "Hogwarts does not exist! Gandalf is a wizard.",
+])
+def test_several_sentences_refused(c008_pipeline, text, strict):
+    r = c008_pipeline.run(text, strict=strict)
+    assert r.outcome is VerificationOutcome.REFUSAL and r.error_code == "VERA-008"
+
+
+@pytest.mark.parametrize("text,n", [
+    # Must NOT change: one sentence, with titles, initials, abbreviations,
+    # decimals and a final full stop.
+    ("Isaac Newton was a physicist.", 1),
+    ("Dr. Watson met Isaac Newton.", 1),
+    ("A. Einstein was a physicist.", 1),
+    ("The U.S. Senate met in Wellington.", 1),
+    ("Aspirin lowers fever by 4.2 per cent.", 1),
+    ("Isaac Newton wrote Principia Mathematica, e.g. in Latin.", 1),
+    ("", 0),
+    ("Isaac Newton was a physicist. Marie Curie was a chemist.", 2),
+])
+def test_count_sentences(text, n):
+    from vera.vera_pipeline import count_sentences
+    assert count_sentences(text) == n
+
+
+def test_one_sentence_not_refused_for_length(c008_pipeline):
+    # Must NOT change: an abbreviation inside one sentence is not a boundary.
+    r = c008_pipeline.run("Isaac Newton, i.e. the physicist, was born in Wellington.")
+    assert r.error_code != "VERA-008"
