@@ -1,75 +1,223 @@
 # Changelog
 
-All notable changes to V.E.R.A. will be documented in this file.
+All notable changes to V.E.R.A. are recorded in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - Unreleased
 
-### Fixed
-- A statement resting only on a named source was reported as "confirmed to exist". It now reads "VERIFIED ON NAMED EVIDENCE" and says the existence is attested, not confirmed.
-- `import vera` failed on any installed copy: three modules used bare imports that only resolved from inside `src/vera`. They are relative now.
-- The shipped test file could not be collected (the package did not export `Predicate` and the other formula classes it imports).
-- `pip install` put a `vera` command on the path pointing at a `vera.cli` module that did not exist.
-- 137 logic symbols in the Krampitz analyser and the parser were double-encoded (`âˆ§` for `∧` and so on).
-- `examples/demo_basic.py` imported names that never existed (`VerificationStatus`, `pipeline.verify`).
-- The Zeus test entity carried the alias "Jupiter", which would have made the planet NOT_EXISTS.
-
-### Changed
-- **One E! Corpus.** `e_corpus.py` and `e_verification_service.py` were two implementations with different schemas. They are merged into `e_verification_service.py` on a single schema in `corpus_schema.py`, applied by numbered migrations (`PRAGMA user_version`). v0.1 corpus files are upgraded in place; a file from a newer version is refused. `e_corpus.py` is removed and its 19 checks are ported to `tests/test_corpus.py`.
-- Provenance records whether a source is **resolvable** (carries a URL) or **named** (identified by name only), and may carry a `back_reference` (where the source was found, never evidence). Both rules are enforced by the database as well as by `add_entity`.
-- `EVerificationService` and `VERAPipeline` take `seed=False` for a corpus of your own.
-- Version is single-sourced from `vera.__version__` (now `0.2.0.dev0`). Author contact is andreas@thehambergerreport.com.
+0.2.0 is an existence gate for single English sentences: it decides whether a sentence presupposes
+that something exists and, if so, whether the corpus has evidence that it does. It does not check
+whether a predicate is true, and it does not reason about identity between differently named
+things. The package version stays `0.2.0.dev0` until the release is tagged.
 
 ### Added
-- `vera import citations`: builds a corpus from numbered references (`[N] Publisher. "Title." Date. URL`). Publisher and document become entities with resolvable provenance; the citing file is the back-reference, never the evidence. Front-page-only links count for the publisher, not the document. Self-citations (`--self`), author-flagged unverified links, lines with no URL or no title are refused with reason, file and line.
-- `vera import table`: a Markdown table column as candidates only; `vera candidates list | match`. Schema migration 3 adds the candidates table.
-- `vera-mcp`: an MCP server (stdio, read-only) with `check_statement`, `check_existence`, `resolve_identity`, `search_corpus` and `corpus_stats`. Works with the MCP SDK 1.x and 2.x; install with the `mcp` extra.
-- `evidence_basis` on every pipeline result (resolvable, named, mixed, none), and `vera check --require-resolvable`.
-- `vera` command line: `check`, `identity`, `corpus init | stats | lookup | search | add`.
-- `resolve_identity`, `search_entities`, `add_property` and `add_identity_relation` on the unified service.
-- CI on Python 3.10 to 3.13, including an install-and-import check from outside the source tree, and a build check.
-- The suites embedded in `krampitz_analyzer` and `e_verification_service`, and both demos, now run under pytest.
+- **`vera` command line**: `check`, `identity`, `corpus init | stats | lookup | search | add`,
+  `import citations | table` and `candidates list | match`. Exit code 0 means allowed, 1 blocked,
+  2 not evaluated.
+- **`vera check --strict`** and `VERAPipeline.run(sentence, strict=True)`: every named entity is
+  looked up, even in a sentence that presupposes no existence (a conditional, "it is not the case
+  that ...", a denial). The default mode follows Wessel's rules and looks nothing up for such a
+  sentence. In strict mode the names found in the sentence are added to the lookups, never put in
+  place of one, so strict mode can only turn an allow into a block. The MCP tool
+  `check_statement` takes the same `strict` flag.
+- **Every name in an existentially loaded sentence is looked up**, not only the grammatical
+  subject: "According to X, Y is P" checks both X and Y, and a name in a second clause is checked
+  too. The result lists these names in `checked_entity_candidates`; names that were seen but not
+  checked (default mode, sentence not loaded) stay in `unchecked_entity_candidates`.
+- **`subject_guessed`** on every result (Python, `--json`, MCP): true when no sentence pattern
+  matched and the subject was taken from the fallback guess. Information for the caller; the
+  verdict does not depend on it.
+- **`strict`** on every result, saying which mode produced it.
+- **`vera import citations`**: builds a corpus from numbered references (`[N] Publisher. "Title."
+  Date. URL`). Publisher and document become entities with resolvable provenance; the citing file
+  is recorded as the back-reference, never as the evidence. A link to a front page counts for the
+  publisher, not the document. Self-citations (`--self`), links the author marked as unverified,
+  and lines with no URL or no title are refused with the reason, the file and the line.
+- **`vera import table`**: a Markdown table column becomes candidates only, never evidence;
+  `vera candidates list | match` inspects them.
+- **`vera-mcp`**: an MCP server over stdio with `check_statement`, `check_existence`,
+  `resolve_identity`, `search_corpus` and `corpus_stats`. It writes nothing except the corpus's
+  audit log. Works with the MCP SDK 1.x and 2.x; install with the `mcp` extra.
+- **`--read-only`**: opens the corpus without writing (no audit log), for a file on a share that
+  cannot take SQLite writes. A corpus that cannot be read or written gives "not evaluated"
+  (exit code 2), never a verdict.
+- **`evidence_basis`** on every result (resolvable, named, mixed, none), and
+  `vera check --require-resolvable`, which blocks a VERIFIED result whose only evidence is a source
+  identified by name, with nothing to re-read.
+- **Sentence forms read by written conventions**, each with tests. Among them:
+  - "X is not a P", "X was never P", "X is no longer P", "X and Y have never P": a denial of a
+    property, still existentially loaded, so X is checked.
+  - Reported speech in its usual shapes ("According to X, A", "A, according to X", "As X notes, A",
+    "A is said by X to P", "A, as X confirms / makes clear / reports"): the source and the
+    reported subject are both checked. "According to X Y is P" without a comma is split only where
+    exactly one split gives two corpus names; otherwise it is refused (error code VERA-007).
+  - Conditionals with or without "then", and "P unless Q", loaded or not by Wessel's rule R6.
+  - "Neither X nor Y is P" over names: both are checked.
+  - Quantified subjects: "Some", "Most", "Many", "Several", numerals and "At least n" are loaded;
+    "All", "No", "At most n", "Fewer than n" and "Nobody / No one" are not. "Most of the S"
+    and similar read as the plain quantifier. A class term ("scientists") is not looked up as an
+    entity; the names in the sentence still are.
+  - Denials of existence ("X does not exist", "X is not real", "X is not a real N", "There is no P
+    called X", "X exists only in fiction"): not loaded, and allowed in the default mode; strict
+    mode checks the name.
+  - Concessive and fronted openers ("Although A, B", "Despite ...") are removed when they name
+    nothing, with a warning that the removed part was not parsed.
+- **Names in removed text are checked.** When the parser removes a clause to reach the main
+  clause, the names that stood only in the removed text are looked up, even when the main clause
+  presupposes nothing: "Hogwarts does not exist, but Gandalf is a wizard." is no longer allowed
+  with Gandalf unchecked.
+- **A sentence-case name is extended to a corpus name**: when "Blue whale" is cut to "blue", the
+  lookup retries with the following lower-case words and takes the first corpus hit.
+- **Macron-insensitive and full Unicode case matching** of names: "Otepoti" finds the entry
+  "Ōtepoti", and a name that begins with a macronised capital is found. Other diacritics still
+  distinguish names. An all-capitals corpus name ("WHO") matches only in capitals.
+- `resolve_identity`, `search_entities`, `add_property` and `add_identity_relation` on the corpus
+  service; `EVerificationService` and `VERAPipeline` take `seed=False` for a corpus of your own.
+- CI on Python 3.10 to 3.13, including an install-and-import check from outside the source tree
+  and a build check. The suites embedded in `krampitz_analyzer` and `e_verification_service`, and
+  both demos, run under pytest.
 
-### Planned (carried forward)
+### Changed
+- **Outcomes.** `VERAPipeline.run()` returns one of VERIFIED, NO_CHECK_REQUIRED, NOT_EXISTS,
+  REFUSAL, PARSE_FAILED or ERROR (`VerificationOutcome`). 0.1.0's `verify()` returned VERIFIED,
+  REFUSED, UNCERTAIN, VACUOUS, SKIPPED or PARSE_ERROR. A subject the corpus does not know now
+  blocks (REFUSAL) instead of passing as UNCERTAIN, and there is no VACUOUS pass for a universal
+  about a non-existent subject: a universal is not loaded and needs no lookup (rule R8 with R6).
+- **"X is not P" is existentially loaded** (Wessel's inner negation). "Sherlock Holmes is not a
+  detective" is blocked like the affirmative; "It is not the case that ..." (outer negation) is not
+  loaded and is allowed without a lookup.
+- **One E! Corpus.** `e_corpus.py` and `e_verification_service.py` were two implementations with
+  different schemas. They are merged into `e_verification_service.py` on one schema in
+  `corpus_schema.py`, applied by numbered migrations (`PRAGMA user_version`). A v0.1 corpus file is
+  upgraded in place; a file from a newer version is refused. `e_corpus.py`'s checks are ported to
+  `tests/test_corpus.py`.
+- Provenance records whether a source is **resolvable** (carries a URL) or **named** (identified
+  by name only), and may carry a `back_reference` (where the source was found, never evidence).
+  Both rules are enforced by the database as well as by `add_entity`.
+- The summary for a sentence with names outside the subject now says which names were looked up,
+  instead of calling multi-entity checking a research problem.
+- The version is single-sourced from `vera.__version__` (now `0.2.0.dev0`). Author contact is
+  andreas@thehambergerreport.com.
+- The package docstring no longer says that V.E.R.A. eliminates hallucinations. It reduces one
+  kind of error: talking about things that are not there as if they were.
+- README rewritten for 0.2.0.
 
-### Planned
-- Wikidata ETL pipeline for E! Corpus population
-- FastAPI REST server (IF-002, IF-003 endpoints)
-- Claude API integration with NTP constraints
-- D-Service full implementation (D1-D4 relations)
+### Fixed
+- A statement resting only on a named source was reported as "confirmed to exist". It now reads
+  "VERIFIED ON NAMED EVIDENCE" and says the existence is attested, not confirmed.
+- `import vera` failed on any installed copy: three modules used bare imports that only resolved
+  from inside `src/vera`. They are relative now.
+- The shipped test file could not be collected (the package did not export `Predicate` and the
+  other formula classes it imports).
+- `pip install` put a `vera` command on the path pointing at a `vera.cli` module that did not exist.
+- Logic symbols in the Krampitz analyser and the parser were double-encoded (`âˆ§` for `∧` and so
+  on).
+- `examples/demo_basic.py` imported names that never existed (`VerificationStatus`,
+  `pipeline.verify`).
+- The Zeus test entity carried the alias "Jupiter", which would have made the planet NOT_EXISTS.
+- A citation with an italic title and no URL crashed the importer.
+- The subject was the first word of the sentence when no pattern matched; it is now the noun phrase
+  before the first auxiliary, "X's N" reduces to X, and "X and Y" checks both.
+- "was founded in X and later renamed Y" was split into two clauses with no subject in the second.
+- Several routes by which a sentence about an unknown or non-existent entity was allowed: a reported
+  denial ("X is not real, according to Y"), a named "never" sentence after a comma clause, and a
+  trailing "as X makes clear" whose names went unchecked. Each now blocks unless the corpus
+  evidences the names.
+
+### Removed
+- `e_corpus.py` (merged into `e_verification_service.py`, see Changed).
+- `VERAPipeline.verify()` and `VerificationStatus` (replaced by `run()` and `VerificationOutcome`).
+- From the planned list: the FastAPI REST server and the Claude API integration. Neither exists, and
+  neither is planned for a version. See "What changed and why".
+
+### Known limits in 0.2.0
+- It checks existence, not truth: "Aspirin is a planet." is allowed when the corpus has Aspirin.
+- Many bare plural generics ("Birds fly.") are refused, although they presuppose no existence.
+- Weak and strong indiscernibility (Wessel's D1 to D4) are not implemented; `vera identity` reports
+  a shared corpus record as the same entity without further reasoning.
+- The engine's message for a sentence that is not loaded says "logically valid"; it means only that
+  the sentence presupposes no existence. V.E.R.A. does not judge validity.
+- On a console that cannot print UTF-8, `vera check` can fail after printing the verdict line
+  when the output contains logic symbols. Run Python with `-X utf8` until this is fixed.
+
+### What changed and why
+
+Complete as of slice 3 of 7 of our review of the 2026 articles and architecture documents. This
+section will be finished before the release.
+
+Between January and June 2026 the TOGAF architecture documents, the 0.1 materials and the
+V.E.R.A. Saturday articles described more than the code ever held. 0.2.0 states what the code
+does, and every such statement is backed by a test or a command run on the release commit. What
+was described and is not in 0.2.0:
+
+- **A hosted platform.** The January documents describe six services in six Docker containers
+  talking HTTP, a FastAPI server, PostgreSQL with pgvector, observability dashboards (among them a
+  "Hallucination Index"), a circuit breaker, and anonymisation of personal data before a language
+  model sees it. None of it was built. 0.2.0 is a library, a command line and a local MCP server on
+  SQLite. Dropped for now; no version is promised. The January documents will be kept in
+  `docs/archive/` for the record.
+- **A language model in the pipeline.** The documents describe a model-based parser and a Claude
+  API integration. The parser is deterministic pattern code, and V.E.R.A. wraps no model. Replaced.
+- **Identity (the D-Service, D1 to D4).** The 0.1.0 entry below says `resolve_identity()`
+  implemented D1 to D4. It matched names through aliases and reported the D-relation labels; the
+  relations themselves were never computed, and the D-Service in the pipeline is a stub. Deferred
+  to a later version; its scope is still open.
+- **Other parts of the logic.** The hexadecagon of judgements, strict and lax consequence, definite
+  descriptions as primitive terms, context-bound identity and the axiom of indiscernibility of
+  identicals were described for later phases and are not implemented. A definite description is
+  looked up as written, like a name. Deferred.
+- **Wikidata.** A corpus loaded from Wikidata was described, in one article as already loaded. No
+  Wikidata import exists. It remains an intention.
+- **Claim extraction.** From April 2026 the articles promised a claim extractor, and Episode 21
+  (June 2026) described `claim_extractor.py` version 0.1.0 as shipping in this repository. It was
+  never committed: the repository has no commit between 16 March and 7 July 2026, and no such file
+  exists in any commit. A first committed version is being prepared on a separate branch; it is not
+  part of 0.2.0 as of this entry.
+- **Figures.** Test counts, requirement counts, scores and percentages about V.E.R.A. were quoted
+  in the articles and in earlier documents without a measurement we can find or repeat. They have
+  been removed and are not repeated here. The test counts in the 0.1.0 entry below are removed for
+  the same reason: the shipped test file could not even be collected (see Fixed). Figures about
+  0.2.0 appear only in [docs/EVALUATION.md](docs/EVALUATION.md), each with its set, date, engine
+  commit and limits.
+- **"Eliminates hallucinations."** The package docstring said so; the articles say it does not.
+  The docstring is corrected; the other places that still say it are corrected before the release.
 
 ## [0.1.0] - 2026-01-30
+
+Kept as written at the time, except that the test counts are removed (see "What changed and why"
+under 0.2.0) and two corrections are marked.
 
 ### Added
 - **Layer 1: Krampitz Load Analyzer**
   - Implemented R1-R9 existential loading rules from Wessel (1992)
   - Formula AST: Predicate, Negation, Conjunction, Disjunction, Implication, Biconditional, Universal, Existential
   - Inner negation support for precise NTP semantics
-  - Complete test suite (12/12 passing)
+  - Test suite
 
 - **Formula Parser**
   - Natural language to NTP formula conversion
   - Pattern-based parsing for common statement types
   - Support for: universal, particular, singular, conditional, existence claims
   - Recursive parsing for compound statements
-  - Test suite (15/15 passing)
+  - Test suite
 
 - **Layer 2: E! Verification Service**
   - SQLite-based E! Corpus schema (PostgreSQL compatible)
   - Entity, Alias, Provenance, Property, IdentityRelation tables
   - exists() API with fuzzy matching and alias support
-  - resolve_identity() implementing D1-D4 relations
+  - resolve_identity() implementing D1-D4 relations (correction, 0.2.0: alias matching with
+    D-relation labels; the relations were not computed)
   - Test data seeding with philosophical examples
-  - Test suite (19/19 passing)
+  - Test suite
 
 - **Integrated Pipeline**
   - VERAPipeline combining all components
   - Complete verification flow: Parse → Analyze → Verify → Result
   - Human-readable reasoning chains
   - Verification statuses: VERIFIED, REFUSED, UNCERTAIN, VACUOUS, SKIPPED
-  - Integration test suite (11/12 passing)
+  - Integration test suite
 
 - **Documentation**
   - TOGAF ADM architecture documents (Phase A, B, C/D)
@@ -80,7 +228,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Technical Notes
 - Pure Python implementation (no external dependencies for core)
 - In-memory SQLite for testing, file-based for persistence
-- Designed for Claude API integration (planned)
+- Designed for Claude API integration (planned) (correction, 0.2.0: no longer planned)
 
 ## [0.0.1] - 2026-01-28
 
@@ -92,13 +240,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## Version History Summary
+## Version history summary
 
 | Version | Date | Highlights |
 |---------|------|------------|
-| 0.1.0 | 2026-01-30 | Full prototype: Krampitz Analyzer, E! Corpus, Pipeline |
+| 0.2.0 | unreleased | Existence gate: command line, MCP server, one versioned corpus, strict mode, sentence forms by written conventions |
+| 0.1.0 | 2026-01-30 | Prototype: Krampitz analyser, E! Corpus, pipeline |
 | 0.0.1 | 2026-01-28 | Project inception, architecture documents |
 
-[Unreleased]: https://github.com/vera-project/vera/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/vera-project/vera/compare/v0.0.1...v0.1.0
-[0.0.1]: https://github.com/vera-project/vera/releases/tag/v0.0.1
+Repository: <https://github.com/andreas-linux/vera>
