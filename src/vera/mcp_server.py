@@ -20,7 +20,8 @@ Tools
 -----
 check_statement   full pipeline: parse, existential loading, E! lookups
 check_existence   one name: EXISTS / NOT_EXISTS / UNKNOWN, with provenance
-resolve_identity  identity relation between two names (Wessel 1992, D1 to D4)
+resolve_identity  whether two names lead to the same corpus record, or a
+                  stored relation (Wessel's D1 to D4 are not reasoned about)
 search_corpus     substring search over names and aliases
 corpus_stats      counts, including the named/resolvable provenance split
 

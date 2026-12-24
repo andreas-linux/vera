@@ -102,7 +102,16 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
   andreas@thehambergerreport.com.
 - The package docstring no longer says that V.E.R.A. eliminates hallucinations. It reduces one
   kind of error: talking about things that are not there as if they were.
-- README rewritten for 0.2.0.
+- README rewritten for 0.2.0; CONTRIBUTING rewritten to match (setup, what a change must show,
+  sentence conventions, test data, writing rules).
+- Package metadata: the licence is given as the SPDX expression `GPL-3.0-or-later` (with
+  `LICENSE` as the licence file) instead of the table form that setuptools is withdrawing, and the
+  build needs setuptools 77 or later. The package description no longer says "AI Hallucination
+  Prevention"; it calls V.E.R.A. an existence gate.
+- `python -m vera.demo_first_query` describes each of its five sentences without claims the engine
+  does not make, and no longer crashes on a console that cannot print UTF-8 (unprintable logic
+  symbols are shown as `?`). Module docstrings describe the pipeline as it runs, without the
+  "triple-layer" identity service, which is not implemented.
 
 ### Fixed
 - A statement resting only on a named source was reported as "confirmed to exist". It now reads
@@ -131,6 +140,9 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
 - `VERAPipeline.verify()` and `VerificationStatus` (replaced by `run()` and `VerificationOutcome`).
 - From the planned list: the FastAPI REST server and the Claude API integration. Neither exists, and
   neither is planned for a version. See "What changed and why".
+- The optional extras `api` (FastAPI, uvicorn, pydantic), `database` (PostgreSQL, SQLAlchemy),
+  `wikidata` (requests, SPARQLWrapper) and `llm` (anthropic). No code in the package used them;
+  installing them added nothing V.E.R.A. could do. `all` now means `dev` and `mcp`.
 
 ### Known limits in 0.2.0
 - It checks existence, not truth: "Aspirin is a planet." is allowed when the corpus has Aspirin.

@@ -1,5 +1,5 @@
 """
-Deterministic name tokeniser for strict mode (ruling V-089 (b)).
+Deterministic name tokeniser for strict mode.
 
 Finds every named-entity span in a sentence without parsing it: corpus names
 written in any case first (longest match), then runs of capitalised words
@@ -13,12 +13,11 @@ subjects and candidates, so a name the parser folded into a class term
 ("Every map of Rivendell held in Auckland ...") is still checked. The
 tokeniser can only add lookups; it never removes one.
 
-Ported from the throwaway Q-007 spike (05_spikes/q007_subject_extraction/,
-functions tokenise and name_spans), with its word lists. Not imported from
-there. Added to the spike's function words: "both", "such", "another",
-"whether" (a sentence-initial "Both the X and the Y ..." was read as a name,
-C005 P078), and the quantifier openers of L-36 to L-38 ("exactly", "fewer",
-"almost", "nearly").
+Ported from an earlier throwaway experiment on subject extraction, with its
+word lists; nothing is imported from it. Added to that experiment's function
+words: "both", "such", "another", "whether" (a sentence-initial "Both the X
+and the Y ..." was read as a name), and the quantifier openers "exactly",
+"fewer", "almost", "nearly".
 """
 import re
 from typing import Iterable, List, Sequence, Tuple

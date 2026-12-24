@@ -1,16 +1,20 @@
 """
 V.E.R.A. E! Verification Service
 ==================================
-Layer 2 of the Triple-Layer Verification System
+The E! Corpus lookup.
 
-Implements the E! Corpus: a SQLite-backed store of verified entity existence
-facts. All existence claims in V.E.R.A. must pass through this service before
-being asserted in any response.
+Implements the E! Corpus: a local SQLite store of entities, each with an
+existence status and the source behind it. The pipeline asks this service
+about every subject that needs evidence; nothing is asserted to exist without
+a corpus entry.
 
-Architecture Role:
-- Implements IF-002 (E! Corpus API) from VERA_Interface_Specifications_v1_0
-- Called by VERAPipeline after Layer 1 (Krampitz) confirms e-type loading
+Role:
+- Lookup interface IF-002 of the January interface specification, as a
+  Python class (there is no network service)
+- Called by VERAPipeline once the formula's characteristic is known
 - Returns EXISTS / NOT_EXISTS / UNKNOWN with provenance for every entity
+- ``resolve_identity`` reports whether two names lead to the same corpus
+  record, or a stored relation; Wessel's D1 to D4 are not reasoned about
 
 NTP Principle:
     Existence (E!) is always separate from predication (M).
@@ -21,9 +25,9 @@ Source: Wessel, H. (1992). 'Existenz, Ununterscheidbarkeit, Identitaet.'
         Wissenschaftliche Zeitschrift der Humboldt-Universitaet zu Berlin,
         Reihe Geistes- und Sozialwiss. 41, pp. 30-39
 
-Author: V.E.R.A. Open Source Initiative
-Version: 0.2.0 (unified E! Corpus schema, see corpus_schema.py)
-Date: October 2026
+Schema: see corpus_schema.py (one schema, with migrations).
+
+Licence: GPL-3.0-or-later
 """
 
 import sqlite3

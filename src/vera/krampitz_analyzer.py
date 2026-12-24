@@ -1,20 +1,18 @@
 """
 V.E.R.A. Krampitz Load Analyzer
 ================================
-Layer 1 of the Triple-Layer Verification System
+Existential loading of a formula.
 
-Implements the Krampitz Rules (R1-R9) from Wessel (1992) to determine
-the existential loading characteristic (e or n) of NTP formulas.
+Implements the Krampitz rules (R1 to R9) from Wessel (1992) to determine
+the existential loading characteristic (e or n) of NTP formulas: e means the
+formula presupposes that its subjects exist, n that it does not. It judges
+loading only, not truth or validity.
 
 Source: Wessel, H. (1992). 'Existenz, Ununterscheidbarkeit, Identität.'
         Wissenschaftliche Zeitschrift der Humboldt-Universität zu Berlin,
         Reihe Geistes- und Sozialwiss. 41, pp. 30-39
 
         K.-H. Krampitz Dissertation B (1990)
-
-Author: V.E.R.A. Open Source Initiative
-Version: 0.1.0 (Prototype)
-Date: January 2026
 
 Copyright (C) 2026 V.E.R.A. Open Source Initiative
 

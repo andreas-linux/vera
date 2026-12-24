@@ -1,29 +1,27 @@
 """
 V.E.R.A. Pipeline
 ==================
-Full Triple-Layer Verification System
+The existence gate for one English sentence.
 
-Integrates all three verification layers into a single query pipeline:
-    Layer 1: Krampitz Load Analyzer    -- determines e/n characteristic
-    Layer 2: E! Verification Service   -- verifies entity existence
-    Layer 3: D-Service (stub)          -- resolves identity (v0.2)
+Joins the parts into a single call, ``VERAPipeline.run(sentence)``:
+    FormulaParser         -- reads the sentence into an NTP formula and finds
+                             its subjects and other named entities
+    KrampitzAnalyzer      -- gives the formula its characteristic, e or n
+                             (rules R1 to R9)
+    EVerificationService  -- looks each subject up in the E! Corpus:
+                             EXISTS / NOT_EXISTS / UNKNOWN, with provenance
+    VerifiedResponse      -- the verdict, with every step in an audit trail
 
-This module also handles:
-    - Natural language parsing (via FormulaParser)
-    - Audit trail generation (every reasoning step logged)
-    - Fail-safe refusal (REF-001) when existence cannot be verified
+Verdicts: VERIFIED and NO_CHECK_REQUIRED are allowed; NOT_EXISTS and REFUSAL
+are blocked. A subject that cannot be evidenced is refused (fail closed), never
+assumed to exist. ``run(sentence, strict=True)`` also looks up every named
+entity in a sentence that presupposes nothing.
 
-Architecture:
-    User Query (NL)
-        --> FormulaParser     (NL to NTP formula)
-        --> KrampitzAnalyzer  (Layer 1: e or n?)
-        --> EVerificationService (Layer 2: EXISTS / NOT_EXISTS / UNKNOWN)
-        --> DService stub     (Layer 3: identity resolution)
-        --> VerifiedResponse  (with full audit trail)
+Identity reasoning between differently named entities (Wessel's D1 to D4,
+the "D-Service") is not implemented; the ``DServiceStub`` class below is a
+placeholder that the pipeline never calls, so it changes no verdict.
 
-Author: V.E.R.A. Open Source Initiative
-Version: 0.1.0
-Date: March 2026
+Licence: GPL-3.0-or-later
 """
 
 import re
@@ -165,15 +163,16 @@ class VerifiedResponse:
 
 
 # =============================================================================
-# D-Service Stub (Layer 3 -- v0.2)
+# D-Service placeholder (identity reasoning; not implemented, scope open)
 # =============================================================================
 
 class DServiceStub:
     """
-    Stub implementation of the D-Service (Layer 3).
+    Placeholder for the D-Service (identity reasoning between names).
 
-    Full implementation deferred to v0.2. This stub passes identity
-    checks through without resolution, logging the gap explicitly.
+    Not implemented in 0.2.0, and its scope is still open. The pipeline
+    creates this object but never calls it, so it changes no verdict; if it
+    were called it would answer UNKNOWN for every pair.
 
     NTP Basis:
         D1: Weak Distinguishability    (x#y)    -- at least one exists
@@ -187,7 +186,7 @@ class DServiceStub:
             "relation_type": "UNKNOWN",
             "ntp_relation": "unresolved",
             "confidence": 0.0,
-            "note": "D-Service identity resolution not yet implemented (v0.2 milestone).",
+            "note": "D-Service identity resolution not implemented (deferred; scope open).",
             "entity_a": entity_a,
             "entity_b": entity_b,
         }
@@ -279,13 +278,13 @@ def _sentence_case_extensions(name: str, text: str) -> List[str]:
 
 class VERAPipeline:
     """
-    The full V.E.R.A. triple-layer verification pipeline.
+    The V.E.R.A. existence gate: parse, decide e or n, look subjects up.
 
-    Takes a natural language query and returns a VerifiedResponse with:
-    - Existence verification for every entity subject
-    - Full NTP rule chain trace
-    - Immutable audit trail
-    - Fail-safe refusal when existence is unverifiable
+    Takes one English sentence and returns a VerifiedResponse with:
+    - the existence lookup for every subject that needs evidence
+    - the NTP rule applied at each step
+    - an audit trail of every step
+    - a refusal when a subject's existence cannot be evidenced
 
     Usage:
         pipeline = VERAPipeline()

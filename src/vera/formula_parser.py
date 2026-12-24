@@ -1,19 +1,18 @@
 """
 V.E.R.A. Formula Parser
 ========================
-Converts natural language statements into NTP Formula AST
+Reads one English sentence into an NTP formula.
 
-This module bridges natural language input to the Krampitz Load Analyzer,
-enabling the V.E.R.A. pipeline to process user queries in plain English.
+The parser works by patterns, not by a full grammar. Each sentence form it
+knows is read according to a written convention (see
+docs/SENTENCE_CONVENTIONS.md). A sentence it cannot read at all is reported
+as not evaluated. When no rule finds the subject, a fallback guesses it, and
+the result is marked as guessed.
 
-Architecture Role:
-- Step 3 in Query Processing Pipeline (VERA_Process_Architecture_v1.0)
-- Feeds into Layer 1: Krampitz Load Analyzer
-- Extracts subjects for Layer 2: E! Verification Service
-
-Author: V.E.R.A. Open Source Initiative
-Version: 0.1.0 (Prototype)
-Date: January 2026
+Role:
+- Feeds the formula to the Krampitz analyser, which decides e or n
+- Extracts the subjects, and other named entities, for the E! Corpus lookup
+- Marks a subject that came from the fallback guess (``subject_guessed``)
 
 Copyright (C) 2026 V.E.R.A. Open Source Initiative
 
