@@ -1,6 +1,6 @@
 # V.E.R.A. Risk Register
 
-Version 2.3 | 24 December 2026 | Status: draft (not signed)
+Version 2.3 | 24 December 2026 | Status: draft (not signed; scores confirmed by the maintainer)
 
 This register lists the risks to the 0.2.0 release and to the claims made about it: what could go
 wrong, how likely it is, how much it would matter, what we do about it and who owns it. It replaces
@@ -16,10 +16,10 @@ named here (G-numbers) are described in [GAP_ANALYSIS.md](GAP_ANALYSIS.md).
 ## 1. Scales
 
 Likelihood (L) and impact (I) run from 1 (low) to 5 (high); the score is their product, and 12 or
-more counts as high. **Every score in this version is a proposal.** The maintainer has not yet
-confirmed them; they will be put to the maintainer risk by risk with the evidence shown here, and
-this register is signed only after that. The column "2.2" shows the score proposed in the previous internal
-version where it differs or for comparison.
+more counts as high. The scores were put to the maintainer risk by risk with the evidence shown
+here and confirmed on 24 December 2026; they are the maintainer's own. The register as a whole is
+still a draft until it is signed. The column "2.2" shows the score proposed in the previous internal
+version, for comparison.
 
 Owner "maintainer" is the project's maintainer, who also signs the release. "Assistant builds,
 maintainer gates" means the fix is written by the AI coding assistant that does most of the
@@ -53,7 +53,7 @@ development work, and the maintainer decides whether it is accepted.
 
 | ID | Risk | L | I | Score | 2.2 | Evidence at the baseline | Response | Owner |
 |---|---|---|---|---|---|---|---|---|
-| R-03 | The test sentences and their labels share the blind spots of the model family that wrote them | 4 | 4 | 16 | 16 | The test sentences, their labels and the fixes all come from models of one family ([EVALUATION.md](EVALUATION.md), limitations; G-26). Labels are derived from formalisations by rule, and checks that need no labels run on every set. The set from a model of another family has not yet been prepared | a set written by a model from another family is scored once before the release; until then "not yet run" | maintainer |
+| R-03 | The test sentences and their labels share the blind spots of the model family that wrote them | 4 | 4 | 16 | 16 | The test sentences, their labels and the fixes all come from models of one family ([EVALUATION.md](EVALUATION.md), limitations; G-26). Labels are derived from formalisations by rule, and checks that need no labels run on every set. The instructions for a set from a model of another family are drafted; the set itself has not yet been written | a set written by a model from another family is scored once before the release; until then "not yet run" | maintainer |
 | R-04 | Fixes are tuned to the sets they were developed on | 4 | 4 | 16 | 16 | Each round of fixes is scored once on sentences written after it, and [EVALUATION.md](EVALUATION.md) publishes the measures for every set, so tuning shows as a difference between the sets a fix was developed on and the next unseen one; the promised list moves between sets (R-21) | unchanged: every round is scored on unseen text; fixes are made by construction for a form, never for a single sentence | assistant builds, maintainer gates |
 | R-10 | The German logic is turned into code wrongly | 2 | 3 | 6 | 6 | Agreement with labels derived by rule checks the code against the rules, not the rules against the sources. Only the 1992 sources are in `docs/Preliminary/` (listing) | the sentence conventions are published in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md) so readers can check the reading | maintainer |
 | R-16 | Results differ between processes because an unordered set is turned into a list | 2 | 2 | 4 | 4 | `formula_parser.py` lines 1739, 1740, 2485, 2486, 2525 and 2526; no test sets a hash seed (search of `tests/`); no difference was seen across six hash seeds on three sentences (G-23) | small fix with a test | assistant builds, maintainer gates |
@@ -78,9 +78,12 @@ restated at the release gate.
 Version 2.2 (23 December 2026) was an internal draft, never signed. This version:
 - moves every risk to the current engine and re-checks its evidence by a run, a test, a search or a
   line of code; it carries no evaluation figures (they are in [EVALUATION.md](EVALUATION.md));
-- proposes R-19 higher (two new routes for a wrong allow after the old one was closed) and R-01
-  lower (the README was rewritten; the remaining overstatements are listed above);
+- raises R-19 from 15 to 20 (two new routes for a wrong allow after the old one was closed) and
+  lowers R-01 from 16 to 12 (the README was rewritten; the remaining overstatements are listed
+  above);
 - adds R-22, R-23 and R-24, found while checking the engine for the release documents;
+- carries scores confirmed by the maintainer on 24 December 2026 (earlier drafts of this version
+  marked every score as a proposal);
 - leaves out three risks about internal tooling, licensing of a related project and evaluation
   bookkeeping, which stay in the maintainer's working copy;
 - describes each risk by what a user would see, with an example sentence where one exists.

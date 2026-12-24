@@ -49,6 +49,4 @@ drafts in `docs/archive/` describe a hosted platform that was not built.
 
 ## Licence
 
-GPL-3.0-or-later. Domain-specific E! Corpora (curated, provenance-tracked entity databases for
-specific industries) are developed and licensed separately by Te Pono Limited, Wellington, New
-Zealand.
+GPL-3.0-or-later.

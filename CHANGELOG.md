@@ -202,9 +202,16 @@ was described and is not in 0.2.0:
   engine message is listed under Known limits until it is reworded.
 - **Claim extraction.** From April 2026 the articles promised a claim extractor, and Episode 21
   (June 2026) described `claim_extractor.py` version 0.1.0 as shipping in this repository. It was
-  never committed: the repository has no commit between 16 March and 7 July 2026, and no such file
-  exists in any commit. A first committed version is being prepared on a separate branch; it is not
-  part of 0.2.0 as of this entry.
+  never committed before 0.2.0: the repository has no commit between 16 March and 7 July 2026, and
+  no such file exists in any commit. A first committed version is being prepared on a separate
+  branch; it is not part of 0.2.0 as of this entry.
+- **The hedge filter.** Episode 21 (June 2026) described a filter that set aside modal and hedged
+  sentences ("might", "may", "reportedly") instead of checking them. 0.2.0 has no such filter: a
+  hedged sentence is read and checked like any other, and the hedge is information only. "Sherlock
+  Holmes might be a detective." is blocked as NOT_EXISTS, and "Aspirin is reportedly an
+  analgesic." is allowed as VERIFIED. Replaced.
+- **The date of 0.1.0.** The 0.1.0 entry below is dated 30 January 2026 and is kept as written at
+  the time. The articles announced the release of version 0.1 on 11 April 2026.
 - **Figures.** Test counts, requirement counts, scores and percentages about V.E.R.A. were quoted
   in the articles and in earlier documents without a measurement we can find or repeat. They have
   been removed and are not repeated here. This includes two percentage figures for the effect of
