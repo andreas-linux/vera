@@ -48,6 +48,15 @@ from .e_verification_service import (
 )
 from .corpus_schema import SCHEMA_VERSION
 from .vera_pipeline import VERAPipeline, VerificationOutcome, VerifiedResponse
+from .claim_extractor import (
+    ClaimConfidence,
+    ClaimCategory,
+    ExtractedClaim,
+    ExtractionResult,
+    ClaimExtractor,
+    FfactScore,
+    split_sentences,
+)
 
 __all__ = [
     "KrampitzAnalyzer",
@@ -75,4 +84,11 @@ __all__ = [
     "VERAPipeline",
     "VerificationOutcome",
     "VerifiedResponse",
+    "ClaimConfidence",
+    "ClaimCategory",
+    "ExtractedClaim",
+    "ExtractionResult",
+    "ClaimExtractor",
+    "FfactScore",
+    "split_sentences",
 ]
