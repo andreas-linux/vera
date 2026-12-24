@@ -10,7 +10,8 @@ the engine below was checked by running it or by a named test at the engine vers
 built from. The vision and principles are in [ARCHITECTURE_VISION.md](ARCHITECTURE_VISION.md); the
 sentence conventions the engine follows are in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md);
 the status of every requirement is in [REQUIREMENTS_CATALOGUE.md](REQUIREMENTS_CATALOGUE.md);
-the gaps between this design and the engine are in [GAP_ANALYSIS.md](GAP_ANALYSIS.md).
+the gaps between this design and the engine are in [GAP_ANALYSIS.md](GAP_ANALYSIS.md); the risks
+to the release are in [RISK_REGISTER.md](RISK_REGISTER.md).
 
 ## 1. Business architecture
 
