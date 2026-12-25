@@ -1,6 +1,6 @@
 # V.E.R.A. sentence conventions
 
-Version 1.0 | 24 December 2026 | Status: draft (not signed). Appendix to the
+Version 1.0 | 24 December 2026, L-20 row rerun 25 December 2026 | Status: draft (not signed). Appendix to the
 [Architecture Definition](ARCHITECTURE_DEFINITION.md).
 
 ## What this is
@@ -75,7 +75,7 @@ it. A corpus entry under that name would let the sentence through.
 | L-8 | "All / Every / No S ..." | quantified conditional | n | All minerals are hard. | NO_CHECK_REQUIRED / NO_CHECK_REQUIRED | yes |
 | L-17 | "Not all S are P" | outer negation of the universal | e | Not all minerals are hard. | REFUSAL / REFUSAL | yes |
 | L-20 | "Most / Many / Several S are P" | like "Some S are P" | e | Most minerals are hard. | REFUSAL / REFUSAL | yes |
-| L-20 | "Few S are P" | not loaded, with "At most" and "Fewer than" | n | Few minerals are hard. | REFUSAL / REFUSAL | **no**: the engine still reads it like "Some" |
+| L-20 | "Few S are P" | not loaded, with "At most" and "Fewer than" | n | Few minerals are hard. | NO_CHECK_REQUIRED / NO_CHECK_REQUIRED | yes (rerun 25 December 2026 at the release candidate) |
 | L-34 | "Twelve S", "At least n S" | like "Some" | e | Twelve minerals are hard. | REFUSAL / REFUSAL | yes |
 | L-34 | "At most n S", "No more than n S" | not loaded | n | At most three minerals are hard. | NO_CHECK_REQUIRED / NO_CHECK_REQUIRED | yes |
 | L-36 | "Exactly n S are P" | like "Twelve S" | e | Exactly two minerals are hard. | REFUSAL / REFUSAL | yes |

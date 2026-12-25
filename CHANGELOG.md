@@ -60,7 +60,9 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
     property, still existentially loaded, so X is checked.
   - Reported speech in its usual shapes ("According to X, A", "A, according to X", "As X notes, A",
     "A is said by X to P", "A, as X confirms / makes clear / reports", also with "has": "A, as X
-    has made clear", "As X has noted, A"): the source and the reported subject are both checked. "According to X Y is P" without a comma is split only where
+    has made clear", "As X has noted, A"): the source and the reported subject are both checked.
+    The source of "A, as X confirms" may be any phrase, a description or a quantified phrase
+    included ("as every handbook confirms"), and it is looked up like a name. "According to X Y is P" without a comma is split only where
     exactly one split gives two corpus names; otherwise it is refused (error code VERA-007).
   - Conditionals with or without "then", and "P unless Q", loaded or not by Wessel's rule R6.
   - "Neither X nor Y is P" over names: both are checked.
@@ -68,13 +70,21 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
     X and Y are checked.
   - "A; B" is a conjunction of two clauses, so a semicolon ends a conditional's consequent: in
     "If X exists, it is a P; Y is a Q" the second clause is loaded and Y is checked.
+  - "A, but B" is the conjunction of A and B, read like "A and B": "Aspirin is an analgesic, but
+    Zarkonite is a mineral." checks both names.
   - Quantified subjects: "Some", "Most", "Many", "Several", numerals and "At least n" are loaded;
-    "All", "No", "At most n", "Fewer than n" and "Nobody / No one" are not. "Most of the S"
+    "All", "No", "Few", "At most n", "Fewer than n" and "Nobody / No one" are not. In default mode
+    a name inside such an unloaded clause is not looked up ("Few readers have finished the story of
+    Captain Nemo." is allowed, the name reported as not verified); strict mode looks it up. "Most of the S"
     and similar read as the plain quantifier. A class term ("scientists") is not looked up as an
     entity; the names in the sentence still are.
   - Denials of existence ("X does not exist", "X is not real", "X is not a real N", "There is no P
     called X", "X exists only in fiction"): not loaded, and allowed in the default mode; strict
-    mode checks the name.
+    mode checks the name. In default mode a name that is only denied, in one conjunct, is not
+    looked up: "Hogwarts is not real, and Aspirin is an analgesic." is decided on Aspirin alone.
+    A later predication on the denied name, by a pronoun or an understood subject, is loaded and
+    the name is checked: "Sherlock Holmes does not exist, and the Board lists him as a detective."
+    is NOT_EXISTS.
   - Concessive and fronted openers ("Although A, B", "Despite ...") are removed when they name
     nothing, with a warning that the removed part was not parsed.
 - **Names in removed text are checked.** When the parser removes a clause to reach the main
