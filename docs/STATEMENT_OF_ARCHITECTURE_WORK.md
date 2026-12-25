@@ -147,8 +147,10 @@ Those that bear most on the plan itself:
 
 Planned after 0.2.0, as intentions without dates: identity reasoning (scope open); a document
 pipeline that splits a text into claims and checks each; citation checks; a larger corpus. Each
-starts with a design note for the maintainer's signature before any code. A claim extractor exists
-as a proposal and is not part of the engine at this version.
+starts with a design note for the maintainer's signature before any code. An experimental claim
+extractor (`vera.claim_extractor`) ships with 0.2.0: a first version, unit-tested, never scored on
+an unseen set, with no evaluation figures; it looks nothing up and is not joined to the check
+pipeline, so each claim it returns still goes to `run()` for its verdict.
 
 ## 11. Changes from version 1.0
 

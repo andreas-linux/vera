@@ -309,11 +309,12 @@ release candidate.**
   handled.
 
 ## Figures withdrawn
-Two percentage figures for the effect of checking, one for a reduction in hallucination and one
-for an improvement in truthfulness, were first published in a V.E.R.A. Saturday article of 4 July
-2026 and repeated in later articles. No measurement behind them was found in this repository, in
-the project's working files or in the articles, so we withdraw them. They are not evaluation
-figures of V.E.R.A., they are not repeated anywhere in this repository, and nothing replaces them:
+Two percentage figures for the effect of checking, a 28.9 per cent reduction in hallucination and
+a 21.1 per cent improvement in truthfulness, were first published in a V.E.R.A. Saturday article
+of 4 July 2026 and repeated in later articles. Both are withdrawn: they were never measured. No
+measurement behind them was found in this repository, in the project's working files or in the
+articles. They are not evaluation figures of V.E.R.A., they are named here only so that a reader
+can match this correction, they appear nowhere else in this repository, and nothing replaces them:
 the only figures we publish are the ones on this page, each with its set, date, engine commit and
 limits. The published articles are left as they stand; the correction is made in the next article
 of the series.
