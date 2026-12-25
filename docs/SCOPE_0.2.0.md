@@ -1,7 +1,7 @@
 # V.E.R.A. 0.2.0: scope statement
 
-Version 0.3 | 25 December 2026 | Status: draft (not signed). The tier lists below follow the most cautious
-reading of the measurements and await the maintainer's decision; the README carries the same lists.
+Version 0.3 | 25 December 2026 | Status: signed. The tier lists below follow reading (iv), the most cautious
+reading of the measurements, as decided by the maintainer on 25 December 2026; the README carries the same lists.
 
 ## 1. What 0.2.0 is
 
@@ -26,7 +26,7 @@ Where a measured set has no sentence of a form that should be allowed, the refus
 set, and the form is not promised. Sentences whose stored label a later convention reads differently are recorded as
 such and do not count against a form.
 
-## 3. The tiers for 0.2.0 (draft)
+## 3. The tiers for 0.2.0
 
 **Promised.**
 - Quantified subjects: "All S", "Every S", "No S", "Some S", "Most S", "Few S", "Not all S", "Nobody", "No one",

@@ -1,7 +1,7 @@
 # V.E.R.A. Statement of Architecture Work
 
 Version 1.1 | 24 December 2026 | Status: signed by the maintainer on 25 December 2026. Section 13, added on
-25 December 2026 at the release candidate, is not part of the signed text.
+25 December 2026 at the release candidate, was signed the same day.
 
 Version 1.0 of this statement (7 December 2026) was signed by the maintainer. This version brings it
 up to date with the work done since and with the decisions that changed the plan; it replaces
@@ -184,7 +184,7 @@ pipeline, so each claim it returns still goes to `run()` for its verdict.
 At the release gate, and whenever a decision changes the scope, the gates or the release
 conditions.
 
-## 13. State of the blocks at the release candidate (25 December 2026; not signed)
+## 13. State of the blocks at the release candidate (25 December 2026; signed the same day)
 
 The status line and the sentence on signature at the top were changed on 25 December only to record
 the signature. The table in section 6 gives the state on 24 December. On 25 December:
@@ -194,7 +194,7 @@ the signature. The table in section 6 gives the state on 24 December. On 25 Dece
 | 3c | report signed by the maintainer (24 December) |
 | 3d | closed: the exit test of section 9 was met on two consecutive unseen sets (the second and third of six); report signed by the maintainer |
 | 4 | the corpus trial (a measured import of the fixture's entities from Wikidata, outside the library) was run and its report signed; the scope of the D-Service is still open |
-| 5 | the release candidate is a commit on the release branch; the set from a model of another family was scored once on it and the result is in [EVALUATION.md](EVALUATION.md); the 0.2.0 scope statement is published as a draft in [SCOPE_0.2.0.md](SCOPE_0.2.0.md); the release checklist exists and is being brought up to the candidate; the merge and the tag are the maintainer's |
+| 5 | the release candidate is a commit on the release branch; the set from a model of another family was scored once on it and the result is in [EVALUATION.md](EVALUATION.md); the 0.2.0 scope statement is published, signed, in [SCOPE_0.2.0.md](SCOPE_0.2.0.md); the release checklist exists and is being brought up to the candidate; the merge and the tag are the maintainer's |
 
 Release conditions 1 and 2 of section 9 now hold; conditions 3 and 4 are steps of the release
 itself. The list of promised forms (section 9, last paragraph) is drawn as

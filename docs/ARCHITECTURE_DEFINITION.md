@@ -1,6 +1,6 @@
 # V.E.R.A. Architecture Definition
 
-Version 2.2 | 25 December 2026 | Status: draft (not signed). Version 2.1 of 24 December brought up to
+Version 2.2 | 25 December 2026 | Status: signed by the maintainer on 25 December 2026. Version 2.1 of 24 December brought up to
 the release candidate: one-sentence refusal (VERA-008), the claim extractor, the scope statement.
 
 This document describes how V.E.R.A. is built for 0.2.0: what it does for its users, how it stores

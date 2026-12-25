@@ -1,7 +1,7 @@
 # V.E.R.A. Test Strategy
 
 Version 2.1 | 24 December 2026 | Status: signed by the maintainer on 25 December 2026. Section 14, added on
-25 December 2026 at the release candidate, is not part of the signed text.
+25 December 2026 at the release candidate, was signed the same day.
 
 Version 2.0 of this strategy (7 December 2026) was signed by the maintainer. This version brings it
 up to date with how testing has actually been done since then and with the decisions that changed
@@ -235,7 +235,7 @@ beyond their unit tests; anything in the hosted platform of the January 2026 dra
 At the release gate, and whenever a decision changes the sets, the labels, the measures or the exit
 test.
 
-## 14. State at the release candidate (25 December 2026; not signed)
+## 14. State at the release candidate (25 December 2026; signed the same day)
 
 The status line and the sentence on signature at the top were changed on 25 December only to record
 the signature. Since this version was signed:

@@ -5,12 +5,12 @@ All notable changes to V.E.R.A. are recorded in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - Unreleased
+## [0.2.0] - 2026-12-25
 
 0.2.0 is an existence gate for single English sentences: it decides whether a sentence presupposes
 that something exists and, if so, whether the corpus has evidence that it does. It does not check
 whether a predicate is true, and it does not reason about identity between differently named
-things. The package version stays `0.2.0.dev0` until the release is tagged.
+things.
 
 ### Added
 - **`vera` command line**: `check`, `identity`, `corpus init | stats | lookup | search | add`,
@@ -121,7 +121,7 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
   Both rules are enforced by the database as well as by `add_entity`.
 - The summary for a sentence with names outside the subject now says which names were looked up,
   instead of calling multi-entity checking a research problem.
-- The version is single-sourced from `vera.__version__` (now `0.2.0.dev0`). Author contact is
+- The version is single-sourced from `vera.__version__` (now `0.2.0`). Author contact is
   andreas@thehambergerreport.com.
 - The package docstring no longer says that V.E.R.A. eliminates hallucinations. It reduces one
   kind of error: talking about things that are not there as if they were.
@@ -142,8 +142,9 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
   measured set, including the set written by a model of another family, and explained in the new
   `docs/SCOPE_0.2.0.md`. Quantified subjects and "neither ... nor" / "only" are now the promised
   forms; negated predications, definite-description subjects and passive, perfect and modal forms
-  move to "handled, with frequent refusals"; denials of existence stay declined. The lists are a
-  draft until the release.
+  move to "handled, with frequent refusals"; denials of existence stay declined. The lists follow
+  reading (iv), the most cautious reading of the measurements, as decided by the maintainer on
+  25 December 2026.
 
 ### Fixed
 - A statement resting only on a named source was reported as "confirmed to exist". It now reads

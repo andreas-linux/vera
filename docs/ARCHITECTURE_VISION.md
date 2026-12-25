@@ -1,6 +1,6 @@
 # V.E.R.A. Architecture Vision
 
-Version 4.2 | 25 December 2026 | Status: draft (not signed). Version 4.1 with the scope statement linked
+Version 4.2 | 25 December 2026 | Status: signed by the maintainer on 25 December 2026. Version 4.1 with the scope statement linked
 and the outside-model set recorded as scored.
 
 This document replaces the Phase A architecture vision of January 2026 (v3.0, never signed), which

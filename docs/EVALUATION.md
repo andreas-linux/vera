@@ -1,6 +1,7 @@
 # How V.E.R.A. is evaluated
 
-Version: 0.2.0 draft, 25 December 2026. Status: draft.
+Version: 0.2.0, 25 December 2026. Status: signed by the maintainer on 25 December 2026; the sentence
+on the release commit, under the set from a model of another family, was added afterwards.
 
 This is the only public document that carries evaluation figures. They are internal measurements
 on test sentences written by language models, checked against a fixed list of 83 entities. They
@@ -380,7 +381,8 @@ sentences before scoring.
 
 **Scored once**, on 25 December 2026, at the release candidate, commit 2a531dd (the development
 branch at fb96e2f merged into the release branch), both modes. It will not be scored again, and
-no fix made before the release was informed by its results.
+no fix made before the release was informed by its results. The 0.2.0 release commit differs
+from 2a531dd only in documentation and the version string; no engine code changed in between.
 
 **Unscored rows.** 15 sentences have no gold outcome in either reading and no loading label: 6
 the writer marked as uncertain, 3 that name entities missing from the fixture's name list, 3 in a

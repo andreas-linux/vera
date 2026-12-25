@@ -1,6 +1,6 @@
 # V.E.R.A. Gap Analysis
 
-Version 2.4 | 25 December 2026 | Status: draft (not signed)
+Version 2.4 | 25 December 2026 | Status: signed by the maintainer on 25 December 2026
 
 This document compares what V.E.R.A. does at the engine version this release is built from (the
 baseline, here the release candidate of 25 December 2026) with what 0.2.0 sets out to be (the target), and lists every gap between the two with its

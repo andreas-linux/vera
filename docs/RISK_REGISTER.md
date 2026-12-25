@@ -1,7 +1,7 @@
 # V.E.R.A. Risk Register
 
 Version 2.3 | 24 December 2026 | Status: signed by the maintainer on 25 December 2026. Section 6, added on
-25 December 2026 at the release candidate, is not part of the signed text.
+25 December 2026 at the release candidate, was signed the same day.
 
 This register lists the risks to the 0.2.0 release and to the claims made about it: what could go
 wrong, how likely it is, how much it would matter, what we do about it and who owns it. It replaces
@@ -93,7 +93,7 @@ Version 2.2 (23 December 2026) was an internal draft, never signed. This version
 
 At each release gate, and whenever a measured result cited here changes.
 
-## 6. State at the release candidate (25 December 2026; not signed)
+## 6. State at the release candidate (25 December 2026; signed the same day)
 
 The evidence of some risks above changed after this version was signed. The scores are not changed
 here; a new score is the maintainer's. Each line was checked at the release candidate by a named

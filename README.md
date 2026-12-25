@@ -34,7 +34,8 @@ sentence forms below, and a refusal, never a guess, when it cannot decide.
   things (the D-Service), checking whole documents or a language model's output, any hosted
   service or web API.
 
-These lists are a draft until the release: how forms are sorted, and what each list covers, is in
+These lists follow reading (iv), the most cautious reading of the measurements, as decided by the
+maintainer on 25 December 2026. How forms are sorted, and what each list covers, is in
 [docs/SCOPE_0.2.0.md](docs/SCOPE_0.2.0.md). How the engine is evaluated, and the figures we have,
 are in [docs/EVALUATION.md](docs/EVALUATION.md). The figures for each form behind these lists are
 not yet published.
@@ -221,7 +222,7 @@ read-only apart from the corpus's audit log, and offers `check_statement`, `chec
 
 ```
 $ vera-mcp --version
-vera-mcp 0.2.0.dev0
+vera-mcp 0.2.0
 ```
 
 `vera-mcp` takes the same `--db` option as `vera`; without a corpus it serves the demonstration
