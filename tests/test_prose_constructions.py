@@ -1389,15 +1389,20 @@ def test_does_not_exist_as_is_denial(text, name):
 
 @pytest.mark.parametrize("text", [
     # A second clause after the "as" phrase: not a list of noun phrases.
-    "Hogwarts does not exist as a school, but Wellington is a city.",
     "Hogwarts does not exist as a school, a place that is listed by the Royal Society.",
 ])
 def test_does_not_exist_as_rule_does_not_swallow_a_clause(text):
-    # The "as" rule itself does not take the comma clause: the sentence goes
-    # the same way as "X does not exist in Y, but ..." did before (the
-    # trailing clause is removed and said so).
+    # The "as" rule itself does not take the comma clause: the trailing clause
+    # is removed and said so.
     r, _ = run(text)
     assert any(w.startswith("Trailing clause") for w in r.warnings)
+
+
+def test_does_not_exist_as_rule_leaves_but_clause_to_r5():
+    # The "as" rule does not take ", but B" either: B is the second conjunct
+    # of A & B (R5), with its own subject.
+    r, c = run("Hogwarts does not exist as a school, but Wellington is a city.")
+    assert c == "e" and str(r.formula) == "(~E!(hogwarts) ∧ City(wellington))"
 
 
 def test_does_not_exist_as_tied_to_a_time_not_a_denial():
@@ -1443,10 +1448,10 @@ def test_there_is_no_unnamed_or_clause_unchanged(text):
 
 
 def test_there_is_no_rule_does_not_swallow_a_clause():
-    # The L-43 rule itself does not take the comma clause (removed and said so,
-    # as for every denial followed by a trailing clause).
-    r, _ = run("There is no Kelmarch in the atlas, but Brask is listed.")
-    assert any(w.startswith("Trailing clause") for w in r.warnings)
+    # The L-43 rule itself does not take the comma clause: ", but B" is the
+    # second conjunct of A & B (R5), with Brask its subject.
+    r, c = run("There is no Kelmarch in the atlas, but Brask is listed.")
+    assert c == "e" and str(r.formula).startswith("(~E!(kelmarch) ∧ ") and "brask" in r.subjects
 
 
 def test_there_is_no_called_still_l19():
@@ -1538,7 +1543,6 @@ def test_trailing_as_reported_pipeline(c008_pipeline, strict):
 # still looked up ("Hogwarts does not exist, but Gandalf is a wizard" was
 # NO_CHECK_REQUIRED with Gandalf unchecked).
 @pytest.mark.parametrize("text,names", [
-    ("Hogwarts does not exist, but Gandalf is a wizard.", ["Gandalf"]),
     ("Narnia is not real, although the Royal Society has a map of it.", ["Royal Society"]),
     ("Hogwarts does not exist, though Wellington has a school.", ["Wellington"]),
 ])
@@ -1548,14 +1552,114 @@ def test_removed_clause_names_recorded(text, names):
 
 
 @pytest.mark.parametrize("text,outcome", [
-    ("Hogwarts does not exist, but Gandalf is a wizard.", "NOT_EXISTS"),
-    ("Hogwarts does not exist, but Ostermark Harbour is a port.", "REFUSAL"),
     ("Narnia is not real, although the Royal Society has a map of it.", "NO_CHECK_REQUIRED"),
 ])
 def test_removed_clause_names_checked_default(c008_pipeline, text, outcome):
     r = c008_pipeline.run(text)
     assert r.characteristic == "n" and r.outcome.name == outcome
     assert r.unchecked_entity_candidates == []
+
+
+# R5: "A, but B" is the conjunction A & B, loaded if either conjunct is. It was
+# cut off as a trailing clause (C011 P250, C009 P078), so B's loading was lost.
+# The outcomes of the two sentences the item-2 tests used do not change.
+@pytest.mark.parametrize("text,outcome", [
+    ("Hogwarts does not exist, but Gandalf is a wizard.", "NOT_EXISTS"),
+    ("Hogwarts does not exist, but Ostermark Harbour is a port.", "REFUSAL"),
+])
+def test_but_conjunction_outcomes_unchanged(c008_pipeline, text, outcome):
+    r = c008_pipeline.run(text)
+    assert r.characteristic == "e" and r.outcome.name == outcome
+    assert r.unchecked_entity_candidates == []
+
+
+@pytest.mark.parametrize("text,formula", [
+    ("Hogwarts does not exist, but Gandalf is a wizard.", "(~E!(hogwarts) ∧ Wizard(gandalf))"),
+    ("Some teachers ride bicycles, but most pupils walk.",
+     "(∃x1((Teachers(x1) ∧ RideBicycles(x1))) ∧ ∃x1((Pupils(x1) ∧ Walk(x1))))"),
+    ("Isaac Newton is a physicist, but Marie Curie is a chemist.",
+     "(Physicist(isaac newton) ∧ Chemist(marie curie))"),
+])
+def test_but_is_conjunction_r5(text, formula):
+    r, c = run(text)
+    assert c == "e" and str(r.formula) == formula
+    assert any("R5" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("text", [
+    # B's subject points back into A; the engine does not resolve anaphora, so
+    # B is left to the old route (C001 P061, C007 P133, C011 P164 forms).
+    "Isaac Newton is a physicist, but he is also remembered in Wellington.",
+    "Isaac Newton is older than Marie Curie, but both are younger than Wellington.",
+    "Isaac Newton is a physicist, but the citation is brief.",
+])
+def test_but_anaphoric_second_clause_left_to_old_route(text):
+    r, _ = run(text)
+    assert not any("'A, but B'" in w for w in r.warnings)
+    assert any(w.startswith("Trailing clause") for w in r.warnings)
+
+
+def test_but_named_the_subject_is_not_anaphoric():
+    # A listed name with "the" (L-46) is a name, so the rule applies.
+    r, _ = run("Hogwarts does not exist, but the Royal Society is old.")
+    assert any("'A, but B'" in w for w in r.warnings) and "royal society" in r.subjects
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_denied_name_with_pronoun_back_stays_checked(c008_pipeline, strict):
+    # L-48 (V-171): a pronoun for the denied name loads it (R1 as written).
+    r = c008_pipeline.run("Hogwarts does not exist, but the Royal Society discussed it at length.",
+                          strict=strict)
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_but_two_quantified_conjuncts_not_looked_up(c008_pipeline, strict):
+    # Class terms are not entities: two quantified n conjuncts need no lookup
+    # in either mode (C007 P239's form refused in strict mode otherwise).
+    r = c008_pipeline.run("Every house on the street has a garden, but no house has a pond.", strict=strict)
+    assert r.characteristic == "n" and r.outcome is VerificationOutcome.NO_CHECK_REQUIRED
+
+
+def test_but_two_unloaded_conjuncts_stay_n():
+    # R5: neither conjunct loaded, so the conjunction is n.
+    assert run("No dragons breathe fire, but no unicorns fly.")[1] == "n"
+
+
+def test_but_under_sentential_negation_keeps_wide_scope():
+    # Sentential negation keeps scope over the whole text (as for "A; B"):
+    # ~(A & B), n by R2, not (~A) & B.
+    r, c = run("It is not the case that Gandalf is a wizard, but Narnia is far away.")
+    assert str(r.formula).startswith("~(") and c == "n"
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: no "but", so the trailing clause route is unchanged.
+    "Hogwarts does not exist, despite the popularity of the novels.",
+    "Narnia is not real, although the Royal Society has a map of it.",
+])
+def test_but_rule_not_applied_without_but(text):
+    r, c = run(text)
+    assert c == "n" and not any("'A, but B'" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("strict,outcome", [(False, "VERIFIED"), (True, "NOT_EXISTS")])
+def test_denied_name_in_conjunction_not_looked_up_default(c008_pipeline, strict, outcome):
+    # R1: ~E!(x) does not load x. A true denial joined to a loaded clause about
+    # an existing entity was NOT_EXISTS (a wrong verdict) because the denied name
+    # was looked up. Strict mode keeps every lookup (gate reading, L-11).
+    for text in ("Hogwarts does not exist, but Isaac Newton is a physicist.",
+                 "Hogwarts is not real, and Isaac Newton is a physicist."):
+        assert c008_pipeline.run(text, strict=strict).outcome.name == outcome
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: reported speech keeps its subject checked (L-26, L-45).
+    "Hogwarts is not real, according to the Royal Society.",
+    "Narnia is not real, as the Royal Society makes clear.",
+])
+def test_denied_name_reported_still_checked(c008_pipeline, text):
+    assert c008_pipeline.run(text).outcome is VerificationOutcome.NOT_EXISTS
 
 
 @pytest.mark.parametrize("text", [

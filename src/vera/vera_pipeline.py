@@ -265,6 +265,37 @@ _NOT_NAME_WORDS = {
 _MAX_NAME_EXTENSION = 2
 
 
+def _denied_only_constants(formula) -> set:
+    """
+    Constants of ``formula`` that occur only as the argument of a denial of
+    existence, ~E!(x), inside a conjunction ("Hogwarts does not exist, but
+    Isaac Newton is a physicist": ~E!(hogwarts) & Physicist(isaac newton)).
+    By R1 the denial does not load x, so a loaded conjunct elsewhere is no
+    reason to look x up: checking it turned a true sentence into NOT_EXISTS.
+    A constant that also occurs in any other predicate ("X does not exist, and
+    the Board lists him", L-48) is loaded there and is not returned. Only a
+    tree of conjunctions is walked; any other connective returns nothing.
+    """
+    from .krampitz_analyzer import Conjunction, Negation, Predicate
+    denied: set = set()
+    used: set = set()
+
+    def walk(f) -> bool:
+        if isinstance(f, Conjunction):
+            return walk(f.left) and walk(f.right)
+        if isinstance(f, Negation) and isinstance(f.operand, Predicate) and f.operand.name == "E!":
+            denied.update(s.lower() for s in f.operand.subjects)
+            return True
+        if hasattr(f, "get_subjects"):
+            used.update(s.lower() for s in f.get_subjects())
+            return True
+        return False
+
+    if not isinstance(formula, Conjunction) or not walk(formula):
+        return set()
+    return denied - used
+
+
 def _sentence_case_extensions(name: str, text: str) -> List[str]:
     """
     Longer readings of ``name`` as a sentence-case name in ``text``.
@@ -626,6 +657,32 @@ class VERAPipeline:
                     if c.lower() not in subjects_lc and c not in candidates:
                         candidates.append(c)
         targets = ([] if (quantified and characteristic == Characteristic.N) else list(subjects)) + list(candidates)
+        # Default mode (NTP reading): a name that the sentence only denies
+        # (~E!(x) as a conjunct, R1) is not looked up because another conjunct
+        # is loaded. Reported speech keeps its subject checked (L-5, L-26,
+        # L-45), strict mode keeps every lookup (L-11), and at least one
+        # lookup must remain (fail closed).
+        # A pronoun outside an embedded "that" clause may stand for the denied
+        # name ("X does not exist, and the Board lists him ...", L-48, V-171):
+        # then x is loaded by R1 as written and stays checked.
+        pronoun_back = re.search(
+            r"\b(?:he|she|it|they|him|her|them|his|its|their|himself|herself|itself)\b",
+            re.sub(r"\bthat\b.*$", "", query, flags=re.IGNORECASE), re.IGNORECASE)
+        if (not strict and characteristic == Characteristic.E and "Reports" not in parse_result.predicates
+                and not pronoun_back):
+            denied_only = _denied_only_constants(parse_result.formula)
+            kept = [t for t in targets if t.lower() not in denied_only]
+            if denied_only and kept and len(kept) < len(targets):
+                step += 1
+                audit.append(AuditStep(
+                    step_number=step,
+                    layer="KrampitzAnalyzer (Layer 1)",
+                    action="Names only denied are not looked up (R1)",
+                    input_value=str(parse_result.formula),
+                    output_value=f"Not looked up: {[t for t in targets if t not in kept]}",
+                    rule_applied="R1: ~E!(x) does not load x; R5: the other conjunct is loaded",
+                ))
+                targets = kept
         checked_candidates = list(candidates)
         tokeniser_names: List[str] = []
         if strict:
