@@ -1557,6 +1557,18 @@ def test_trailing_as_reported_l45(text, subjects):
     assert c == "e" and "Reports" in r.predicates and set(r.subjects) == subjects
 
 
+@pytest.mark.parametrize("text,source", [
+    # L-49 (V-172): the source of L-45 may be any phrase, indefinite or quantified.
+    ("Narnia is not real, as an old atlas makes clear.", "old atlas"),
+    ("Narnia is not real, as every handbook confirms.", "every handbook"),
+])
+def test_trailing_as_any_source_l49(c008_pipeline, text, source):
+    r, c = run(text)
+    assert c == "e" and "Reports" in r.predicates and {source, "narnia"} <= set(r.subjects)
+    # The subject is checked: the denial is reported, so Narnia blocks.
+    assert c008_pipeline.run(text).outcome is VerificationOutcome.NOT_EXISTS
+
+
 @pytest.mark.parametrize("text", [
     "Narnia is not real, as far as anyone knows.",            # no reporting verb at the end
     "Wellington is a city, as Wellington grew.",              # "grew" is not a reporting verb
