@@ -138,6 +138,12 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
 - `docs/README_krampitz.md` describes the analyser as it is (no "triple-layer" system, no REST
   endpoint, no test count), with an example that runs; `KrampitzAPI` is documented as an
   in-process dictionary call, not a web API.
+- The README's lists of promised, handled and declined sentence forms are redrawn from every
+  measured set, including the set written by a model of another family, and explained in the new
+  `docs/SCOPE_0.2.0.md`. Quantified subjects and "neither ... nor" / "only" are now the promised
+  forms; negated predications, definite-description subjects and passive, perfect and modal forms
+  move to "handled, with frequent refusals"; denials of existence stay declined. The lists are a
+  draft until the release.
 
 ### Fixed
 - A statement resting only on a named source was reported as "confirmed to exist". It now reads

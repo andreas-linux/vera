@@ -1,6 +1,7 @@
 # V.E.R.A. Risk Register
 
-Version 2.3 | 24 December 2026 | Status: draft (not signed; scores confirmed by the maintainer)
+Version 2.3 | 24 December 2026 | Status: signed by the maintainer on 25 December 2026. Section 6, added on
+25 December 2026 at the release candidate, is not part of the signed text.
 
 This register lists the risks to the 0.2.0 release and to the claims made about it: what could go
 wrong, how likely it is, how much it would matter, what we do about it and who owns it. It replaces
@@ -91,3 +92,28 @@ Version 2.2 (23 December 2026) was an internal draft, never signed. This version
 ## 5. Review
 
 At each release gate, and whenever a measured result cited here changes.
+
+## 6. State at the release candidate (25 December 2026; not signed)
+
+The evidence of some risks above changed after this version was signed. The scores are not changed
+here; a new score is the maintainer's. Each line was checked at the release candidate by a named
+test or by the evaluation record.
+- **R-19.** Both routes named above are closed by construction, with tests: "..., as X has made
+  clear" (`test_perfect_reporting_verb_pipeline`) and "no ... as NAME"
+  (`test_bare_as_is_not_an_existence_denial`). Two further routes found by probing were closed the
+  same way: a semicolon now ends a conditional's consequent (`test_semicolon_ends_the_clause`), and
+  input with more than one sentence is refused (`test_several_sentences_refused`). The results on
+  the unseen sets since then are in [EVALUATION.md](EVALUATION.md).
+- **R-03.** The set from a model of another family has been written, labelled by rule and scored
+  once at the release candidate ([EVALUATION.md](EVALUATION.md), "Outside-model set"). Its
+  conventions, the review of its labels and every fix still come from the one family.
+- **R-22.** Closed: the command line on a cp1252 console prints the verdict and exits with the
+  right code, and `--json` prints valid JSON (`test_check_on_cp1252_console`,
+  `test_check_json_on_cp1252_console`).
+- **R-08.** One more visible change since this version: error code VERA-008 for input with more
+  than one sentence; the CHANGELOG names it.
+- **R-21.** How the promised list is drawn, from every measured set including the one from another
+  model family, is stated in [SCOPE_0.2.0.md](SCOPE_0.2.0.md); the list is fixed by the maintainer
+  at the release.
+- **R-23.** The release candidate is the commit the outside-model set was scored on. A change to the
+  engine before the tag would move the release away from that commit.

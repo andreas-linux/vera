@@ -17,24 +17,27 @@ hallucinations.
 0.2.0 is an existence gate for single English sentences. Its promise is: no wrong verdict on the
 sentence forms below, and a refusal, never a guess, when it cannot decide.
 
-- **Promised forms.** Negated predications ("X is not a P", "X was never P", "X is no longer P");
-  sentences whose subject is a definite description ("The N ..."), which are blocked: the
-  description is looked up like a name, and unless the corpus has an entry for it the sentence is
-  refused; passive, perfect and modal forms.
-- **Handled, with frequent refusals.** Reported speech ("According to X, ..."), coordination
-  ("and", "or", "but", "unlike"), simple predications and comparisons, existence claims,
-  conditionals and "unless", "neither ... nor" and "only", sentences that open with a fronted
-  phrase. These forms are read by written conventions and fail closed, but they are less settled
-  than the promised ones, and many sentences are refused rather than decided.
-- **Declined for now.** Denials of existence ("X does not exist", "There is no P called X") and
-  quantified subjects ("Most S", "Nobody", numerals). The engine still fails closed on them, but
-  it can block a sentence that should be allowed, and we do not promise these forms.
+- **Promised forms.** Quantified subjects ("All S", "Some S", "Most S", "Few S", "No S", "Nobody",
+  numerals such as "Twelve S" or "At most n S"); "neither ... nor" and "only". Many bare plural
+  generics ("Birds fly.") are still refused; that refusal is counted against this form.
+- **Handled, with frequent refusals.** Existence claims, reported speech ("According to X, ..."),
+  conditionals and "unless", negated predications ("X is not a P", "X was never P"), sentences
+  that open with a fronted phrase, sentences whose subject is a definite description ("The N
+  ...", looked up like a name and refused unless the corpus has an entry for it), coordination
+  ("and", "or", "but", "unlike"), passive, perfect and modal forms, simple predications and
+  comparisons. No wrong verdict was measured on these forms, but each was refused too often on at
+  least one set to be promised.
+- **Declined for now.** Denials of existence ("X does not exist", "There is no P called X"). The
+  engine still fails closed on them, but it can block a sentence that should be allowed, and we
+  do not promise this form.
 - **Not in 0.2.0 at all.** Checking predicates, identity reasoning between differently named
   things (the D-Service), checking whole documents or a language model's output, any hosted
   service or web API.
 
-How the engine is evaluated, and the figures we have, are in [docs/EVALUATION.md](docs/EVALUATION.md).
-The figures for each form behind these lists are not yet published.
+These lists are a draft until the release: how forms are sorted, and what each list covers, is in
+[docs/SCOPE_0.2.0.md](docs/SCOPE_0.2.0.md). How the engine is evaluated, and the figures we have,
+are in [docs/EVALUATION.md](docs/EVALUATION.md). The figures for each form behind these lists are
+not yet published.
 
 ## Five-minute start
 

@@ -1,6 +1,7 @@
 # V.E.R.A. Architecture Vision
 
-Version 4.1 | 24 December 2026 | Status: draft (not signed)
+Version 4.2 | 25 December 2026 | Status: draft (not signed). Version 4.1 with the scope statement linked
+and the outside-model set recorded as scored.
 
 This document replaces the Phase A architecture vision of January 2026 (v3.0, never signed), which
 described a hosted verification platform that was not built. That document is kept for the record in
@@ -71,8 +72,8 @@ lookup against the corpus), the default and strict readings, the corpus with its
 and importers (citations, Markdown tables), the command line and the MCP server. Every engine
 change is measured by an evaluation outside the library, described in [EVALUATION.md](EVALUATION.md).
 
-The sentence forms are sorted into three groups, by their measured behaviour (see the
-[README](../README.md) for the lists): forms we promise to decide without a wrong verdict and with
+The sentence forms are sorted into three groups, by their measured behaviour (see
+[SCOPE_0.2.0.md](SCOPE_0.2.0.md) and the [README](../README.md) for the lists): forms we promise to decide without a wrong verdict and with
 few refusals; forms that are handled but less settled and often refused; and forms declined for
 now, on which the engine still fails closed. The sentence conventions the engine follows are written down
 in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md) and applied by construction, never sentence by
@@ -93,8 +94,10 @@ These are directions, not promises, and none has a date.
   note comes before any code.
 - **A larger corpus.** A measured trial of importing entries from Wikidata, with its licence terms
   read from the source, before anything is built into the library.
-- **Evaluation by another model family.** A sentence set written by a model from a different family,
-  scored once before the release.
+- **Evaluation by another model family.** A first sentence set written by a model from a different
+  family was scored once at the release candidate ([EVALUATION.md](EVALUATION.md)). Its conventions
+  and the review of its labels are still ours; a set labelled independently, and a person's check
+  of labels, remain to be done.
 
 ## 8. Known limits
 

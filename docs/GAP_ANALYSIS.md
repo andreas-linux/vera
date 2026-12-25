@@ -1,9 +1,9 @@
 # V.E.R.A. Gap Analysis
 
-Version 2.3 | 24 December 2026 | Status: draft (not signed)
+Version 2.4 | 25 December 2026 | Status: draft (not signed)
 
 This document compares what V.E.R.A. does at the engine version this release is built from (the
-baseline) with what 0.2.0 sets out to be (the target), and lists every gap between the two with its
+baseline, here the release candidate of 25 December 2026) with what 0.2.0 sets out to be (the target), and lists every gap between the two with its
 status and where it goes. It replaces the January 2026 gap analysis, which measured the distance to
 a hosted verification platform that was not built; that document is kept for the record in
 [archive/](archive/README.md).
@@ -25,7 +25,8 @@ mode also looks up the names in sentences that presuppose nothing.
 
 **Target.** 0.2.0 is the existence gate and nothing more. Its sentence forms fall into three groups:
 forms it promises to handle (no wrong verdict and few refusals on every set it has been measured
-on), forms it handles with more refusals, and forms it declines. Identity reasoning (the
+on), forms it handles with more refusals, and forms it declines; the lists are in
+[SCOPE_0.2.0.md](SCOPE_0.2.0.md). Identity reasoning (the
 D-Service), consequence types, language model integration and any hosted service are outside 0.2.0.
 The release is tagged only after the current block of extraction work is closed, a set of test
 sentences written by a model from another family has been scored once, and the maintainer has signed.
@@ -69,7 +70,7 @@ These are to be closed, or stated as limits, before the release is tagged.
 
 | ID | Gap | Status | Evidence | Where it goes |
 |---|---|---|---|---|
-| G-34 | A clause of the form "no ... as NAME" is read as a denial of existence. "There was no doubt as Hogwarts grew that the school was old." is allowed in the default mode without a lookup, read as "Hogwarts does not exist"; strict mode refuses it | open | run; `formula_parser.py` line 172: the pattern for "There is no P called X" accepts "as" without "such" | a fix by construction before the release. This is a wrong verdict, so it comes first |
+| G-34 | A clause of the form "no ... as NAME" was read as a denial of existence: "There was no doubt as Hogwarts grew that the school was old." was allowed in the default mode without a lookup | closed | the pattern now needs "such" before "as"; the sentence is no longer allowed (refused in both modes, run); `test_bare_as_is_not_an_existence_denial`. The refusal comes from the subject being misread, G-27 | closed before the release |
 | G-21 | A sentence that presupposes nothing is allowed without a lookup (NO_CHECK_REQUIRED), and its summary says the statement "is logically valid regardless of whether subjects exist". The verdict follows the rules; the wording says more than "not existentially loaded" and can be read as a confirmation | open | "It is not the case that Aspirin is an analgesic." (run); `vera_pipeline.py` line 513 | change the wording; the README and [ARCHITECTURE_DEFINITION.md](ARCHITECTURE_DEFINITION.md) explain the reading, and strict mode looks the names up |
 | G-30 | Denials of existence ("X does not exist", "There is no P called X") | declined | the examples run as the conventions say: not loaded in the default mode, NOT_EXISTS in strict mode for a name the corpus records as not existing (run); `test_there_is_no_p_called_x_is_existence_denial` | outside the promised forms for 0.2.0 |
 
@@ -81,8 +82,8 @@ yet follow. A refusal blocks; it is not a wrong verdict.
 | ID | Gap | Status | Evidence | Where it goes |
 |---|---|---|---|---|
 | G-35 | Generic sentences with a bare plural subject are refused: "Birds fly." and "Unicorns never fly." (run). In "Unicorns never fly." the capitalised plural is read as a name | open | run | conventions on generics; fix by construction |
-| G-36 | "Few S are P" is read as existentially loaded; the convention reads it as not loaded, like "At most" | open | "Few swans are black." is loaded and refused (run); [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md) marks the difference | fix by construction |
-| G-37 | A time phrase after "did not yet exist" is looked up as a name: "Socrates did not yet exist in April 500." is refused | open | run | convention on "did not yet exist" tied to a time; fix by construction |
+| G-36 | "Few S are P" was read as existentially loaded; the convention reads it as not loaded, like "At most" | closed | "Few swans are black." is not loaded and allowed without a lookup (run); `test_few_not_loaded_like_at_most`. Names inside the clause are not looked up in the default mode and are in strict mode ([EVALUATION.md](EVALUATION.md)) | closed before the release |
+| G-37 | A time phrase after "did not yet exist" is looked up as a name: "Socrates did not yet exist in April 500." is refused | open | still refused in both modes (run) | convention on "did not yet exist" tied to a time; fix by construction after 0.2.0 |
 | G-27 | Subject extraction falls back to a guess when no rule reads the sentence; a misread subject is a common cause of refusals on otherwise readable sentences. A guessed subject is marked (`subject_guessed`) | partly | "Famous in London, Sherlock Holmes solved crimes." takes the guessed subject "famous" (run); `subject_guessed` in every result | a combined splitter and lookup method is being built on its own branch; it is merged only if no measured set gains a wrong verdict |
 | G-29 | Sentences that open with a fronted phrase are often refused | declined | the simple case "In 1890, Sherlock Holmes was a detective." is read correctly (NOT_EXISTS, run); the form as a whole is not among the promised forms | outside the promised forms for 0.2.0 |
 | G-03 | Inserted clauses: comma clauses are read; clauses without commas and fronted forms are not always | partly | G-28 above; G-27 and G-29 for the rest | as G-27 and G-29 |
@@ -91,19 +92,19 @@ yet follow. A refusal blocks; it is not a wrong verdict.
 
 | ID | Gap | Status | Evidence | Where it goes |
 |---|---|---|---|---|
-| G-33 | On a console that is not UTF-8 the command line prints the verdict line and then stops with an encoding error when the output contains a logic symbol; the exit code is then 1 even for an allowed sentence, and with `--json` nothing is printed | open | run with the output encoding set to cp1252: "All swans are white." prints ALLOWED and exits 1 with UnicodeEncodeError; with `--json` there is no output. Plain ASCII output is not affected | fix with a test before the release; no verdict changes. Until then, `python -X utf8` or a UTF-8 console avoids it |
+| G-33 | On a console that is not UTF-8 the command line printed the verdict line and then stopped with an encoding error when the output contained a logic symbol; the exit code was then 1 even for an allowed sentence, and with `--json` nothing was printed | closed | `test_cli.py::test_check_on_cp1252_console` and `test_check_json_on_cp1252_console` run the command line with a cp1252 output encoding and check the exit code; `--json` then prints valid JSON with non-ASCII characters escaped | closed before the release; no verdict changed |
 | G-22 | Two outcome names exist for a sentence that cannot be read: PARSE_FAILED is defined and never returned; ERROR with VERA-005 is returned | open | `vera_pipeline.py` line 53 (the only occurrence); `test_cli.py::test_check_exit_codes` ("???", exit 2) | keep one of them |
 | G-38 | The pronoun "he" is listed as a subject: "If Sherlock Holmes were real, he would live in London." gives the subjects "sherlock holmes" and "he" in both modes | open | run | pronouns should not be treated as names |
 | G-10 | The engine labels the refusal of an unknown name "REF-001"; the requirements catalogue calls that case REF-002 | open | `vera_pipeline.py` (the refusal messages; line numbers as of 030d236 were 14, 488, 706, 718, 725, 728) | align the label; a visible change, listed in the CHANGELOG |
 | G-06 | The lookup method takes a `fuzzy` parameter documented as "not yet implemented" | open | `e_verification_service.py` lines 525 and 536 | document it as unused or remove it |
-| G-12 | Two contributor guides exist (`CONTRIBUTING.md` and `src/vera/CONTRIBUTING.md`); the first still gives an old project address in its clone command | open | `CONTRIBUTING.md` line 34 | the release documentation work |
+| G-12 | Two contributor guides existed (`CONTRIBUTING.md` and `src/vera/CONTRIBUTING.md`), the first with an old project address in its clone command | closed | `src/vera/CONTRIBUTING.md` is now a pointer to the top-level guide, whose clone command gives the current address (`CONTRIBUTING.md` line 13) | closed by the release documentation work |
 
 ### 4.4 Evidence behind the measurements
 
 | ID | Gap | Status | Evidence | Where it goes |
 |---|---|---|---|---|
-| G-26 | The test sentences, their labels and the fixes all come from models of one family; no label has been checked by a person | open | [EVALUATION.md](EVALUATION.md), limitations | a set written by a model from another family is scored once before the release; "not yet run" |
-| G-31 | The list of promised forms is not stable from one measured set to the next | open | [EVALUATION.md](EVALUATION.md) publishes the measures per set, not per form | the promised list is fixed at the release commit and checked on every unseen set |
+| G-26 | Most test sentences, their labels and the fixes come from models of one family; no label has been checked by a person | partly | a set of 300 sentences written and labelled by a model of another family was scored once at the release candidate ([EVALUATION.md](EVALUATION.md), "Outside-model set"); its conventions, the review of its labels and every fix still come from the one family | stated as a limit in [EVALUATION.md](EVALUATION.md); a person's label check is later work |
+| G-31 | The list of promised forms is not stable from one measured set to the next | open | the lists depend on which sets they are tested on; [SCOPE_0.2.0.md](SCOPE_0.2.0.md) uses every set, including the one from another model family, and promises only the forms that hold on all of them | the list is fixed by the maintainer at the release |
 | G-23 | The order of subjects is built from an unordered set in three places of the parser; determinism across processes has no test | open | `formula_parser.py` lines 1739, 1740, 2485, 2486, 2525, 2526. No difference was seen in the output of three sentences run under six hash seeds (run) | small fix with a test |
 | G-13 | No release has been tagged | open | | the release gate |
 
@@ -126,7 +127,17 @@ Identity reasoning (the D-Service) and everything that depends on it; consequenc
 model integration; document-level checking and citation checks (planned work, described in the
 architecture documents as such); a hosted service or web API; lookups in external knowledge bases.
 
-## 7. Changes from version 2.2
+## 7. Changes from version 2.3
+
+Version 2.3 (24 December 2026) was a draft, never signed. This version re-checks the gaps it named
+at the release candidate (runs on the demonstration corpus and named tests):
+- closes G-33 (console encoding), G-34 ("no ... as NAME") and G-36 ("Few S"), each with a run or a test,
+  and G-12 (contributor guides), by reading both files;
+- G-26 is partly closed: the set from another model family has been scored once;
+- G-31 points to the scope statement, which fixes how the promised list is drawn;
+- G-21, G-27, G-29, G-35, G-37 and G-38 re-run with the same result as in version 2.3.
+
+## 8. Changes from version 2.2
 
 Version 2.2 (23 December 2026) was an internal draft, never signed. This version:
 - moves to the current engine and removes every figure (they are in [EVALUATION.md](EVALUATION.md));

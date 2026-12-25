@@ -1,10 +1,11 @@
 # V.E.R.A. Test Strategy
 
-Version 2.1 | 24 December 2026 | Status: draft (not signed)
+Version 2.1 | 24 December 2026 | Status: signed by the maintainer on 25 December 2026. Section 14, added on
+25 December 2026 at the release candidate, is not part of the signed text.
 
 Version 2.0 of this strategy (7 December 2026) was signed by the maintainer. This version brings it
 up to date with how testing has actually been done since then and with the decisions that changed
-it; it has not been signed, and until it is, version 2.0 remains the signed strategy. Version 2.0
+it; it replaces version 2.0 as the signed strategy. Version 2.0
 was a working document and was not published; the changes are listed in section 12.
 
 This document says how V.E.R.A. is tested: what is tested, with which sentences, how the expected
@@ -233,3 +234,19 @@ beyond their unit tests; anything in the hosted platform of the January 2026 dra
 
 At the release gate, and whenever a decision changes the sets, the labels, the measures or the exit
 test.
+
+## 14. State at the release candidate (25 December 2026; not signed)
+
+The status line and the sentence on signature at the top were changed on 25 December only to record
+the signature. Since this version was signed:
+- **Outside-model set** (section 4 table, "not yet run"): written by a model of another family,
+  labelled by rule, frozen, and scored once at the release candidate, in both modes; the result is in
+  [EVALUATION.md](EVALUATION.md), "Outside-model set". The checks that need no labels were not run
+  on it. Reports still record "written by another model family" as failed for the unseen sets of
+  the fix rounds, and as partly met for this set (its conventions and label review are ours).
+- **Console encoding** (section 9, fourth limit): now covered. `test_cli.py::test_check_on_cp1252_console`
+  and `test_check_json_on_cp1252_console` run the command line with a cp1252 output encoding and check
+  the exit code and the JSON.
+- **Exit test** (section 8): met on two consecutive unseen sets, which closed the block of fixes.
+- **Promised forms** (section 8): drawn from the development sets and every unseen set, including
+  the outside-model set, as [SCOPE_0.2.0.md](SCOPE_0.2.0.md) describes.

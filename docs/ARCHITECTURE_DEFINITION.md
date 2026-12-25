@@ -1,6 +1,7 @@
 # V.E.R.A. Architecture Definition
 
-Version 2.1 | 24 December 2026 | Status: draft (not signed)
+Version 2.2 | 25 December 2026 | Status: draft (not signed). Version 2.1 of 24 December brought up to
+the release candidate: one-sentence refusal (VERA-008), the claim extractor, the scope statement.
 
 This document describes how V.E.R.A. is built for 0.2.0: what it does for its users, how it stores
 evidence, which components it has and which interfaces a caller can rely on. It replaces the January
@@ -13,7 +14,8 @@ the status of every requirement is in [REQUIREMENTS_CATALOGUE.md](REQUIREMENTS_C
 the gaps between this design and the engine are in [GAP_ANALYSIS.md](GAP_ANALYSIS.md); the risks
 to the release are in [RISK_REGISTER.md](RISK_REGISTER.md); the plan of work towards the release
 is in [STATEMENT_OF_ARCHITECTURE_WORK.md](STATEMENT_OF_ARCHITECTURE_WORK.md); how the engine is
-tested is in [TEST_STRATEGY.md](TEST_STRATEGY.md).
+tested is in [TEST_STRATEGY.md](TEST_STRATEGY.md); which sentence forms 0.2.0 promises is in
+[SCOPE_0.2.0.md](SCOPE_0.2.0.md).
 
 ## 1. Business architecture
 
@@ -30,6 +32,7 @@ tested is in [TEST_STRATEGY.md](TEST_STRATEGY.md).
 | Identity | reduced form, outside the decision (section 3.5) | the D-Service; what it covers is still open |
 | Reasoning record | built: every result carries its rule chain and the steps taken | unchanged |
 | Fail closed | built: an unknown name blocks; an unreadable sentence is "not evaluated" | unchanged |
+| Splitting text into claims | experimental: `claim_extractor.py` splits text or tool-call JSON into single claims and reads each with the parser; it looks nothing up and is not joined to the pipeline | measured before it is claimed |
 | Checking whole documents and citations | not built | planned; a design note comes before any code |
 | Language model integration, hosted service, web API | not built | not planned |
 
@@ -47,6 +50,9 @@ tested is in [TEST_STRATEGY.md](TEST_STRATEGY.md).
 
 Taken from `vera_pipeline.py`; each branch was exercised.
 
+0. **One sentence.** Input that holds more than one sentence is refused with code VERA-008, in both
+   modes, before anything is read (`test_several_sentences_refused`); abbreviations, initials and
+   decimals inside one sentence are not boundaries (`test_count_sentences`).
 1. **"According to X Y is P" with no comma.** The sentence is cut at each place where a source could
    end. A cut is used only if both the source and the reported subject are corpus names. If no cut
    or more than one cut is confirmed, the result is REFUSAL with code VERA-007.
@@ -132,6 +138,7 @@ database.
 | Importers | `importers.py` | citations to entities; tables to candidates |
 | Command line | `cli.py` | `vera` |
 | MCP server | `mcp_server.py` | `vera-mcp`, read-only tools |
+| Claim extractor (experimental) | `claim_extractor.py` | text to single claims, each with subjects, names, characteristic and a hedge flag; no lookup; not called by the pipeline |
 
 ### 3.2 Outcomes
 
@@ -165,6 +172,7 @@ breaking change and is called out in the [CHANGELOG](../CHANGELOG.md).
 | VERA-005 | pipeline | the sentence could not be read into a formula |
 | VERA-006 | pipeline | refusal on a descriptive noun phrase as subject |
 | VERA-007 | pipeline | "According to X Y" without a comma could not be split |
+| VERA-008 | pipeline | the input holds more than one sentence |
 | REF-001 | refusal summary | the fail-closed refusal on an unknown name |
 
 ### 3.5 Identity as built
@@ -186,7 +194,8 @@ release is published only when the maintainer tags it.
 The components and interfaces are those of 0.1 with additions: strict mode, the lookup of every name
 in a sentence that presupposes existence, the names of removed clauses, more sentence forms read by
 the conventions in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md), the `subject_guessed` and
-`checked_entity_candidates` fields, and the read-only mode. The [CHANGELOG](../CHANGELOG.md) lists
+`checked_entity_candidates` fields, the read-only mode, the one-sentence refusal (VERA-008) and the
+experimental claim extractor. The [CHANGELOG](../CHANGELOG.md) lists
 each change and what a user sees differently. Engine changes are measured by an evaluation outside
 the library, described in [EVALUATION.md](EVALUATION.md).
 
@@ -196,8 +205,9 @@ the library, described in [EVALUATION.md](EVALUATION.md).
   corpus at Wikidata scale). Its documents are in [archive/](archive/README.md).
 - **Planned, as intentions:** the D-Service (scope open); a document pipeline that splits a text into
   claims and checks each, with one audit record per document; citation checks; a measured trial of a
-  larger corpus import; an evaluation set written by a model from another family. Each starts with
-  a design note, not code.
+  larger corpus import. Each starts with a design note, not code. (The evaluation set written by a
+  model from another family, planned in version 2.1, has been scored once; see
+  [EVALUATION.md](EVALUATION.md).)
 
 ## 7. Open design questions
 - The pipeline constructs an identity stub that it never calls. Whether 0.2.0 should call identity
