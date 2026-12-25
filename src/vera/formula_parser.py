@@ -384,16 +384,23 @@ PATTERN_RULES = [
         "extract_quantified_generic",
         priority=79
     ),
-    # "Most/Many/Few/Several S ..." (ruling L-20, V-064): loaded like "Some
+    # "Most/Many/Several S ..." (ruling L-20, V-064, V-122): loaded like "Some
     # S ...", and read through the same rule. "Many of the S ..." is left
     # alone (the class is not the word after the quantifier). Q-001, V-094.
-    # "Few" is ruled NOT loaded by V-122; not yet implemented (it needs
-    # "A, but B" read as a conjunction first; see the handover of 25 Dec).
     PatternRule(
         # "Almost all / Nearly all S" (ruling L-38, V-106): loaded, like "Most".
-        r"^(?:most|many|few|several|almost\s+all|nearly\s+all)\s+(?!of\b)(\w+)\s+(.+)$",
+        r"^(?:most|many|several|almost\s+all|nearly\s+all)\s+(?!of\b)(\w+)\s+(.+)$",
         StatementType.PARTICULAR_AFFIRMATIVE,
         "extract_quantified_generic",
+        priority=79
+    ),
+    # "Few S are P" (ruling L-20 as revised, V-122): NOT loaded, with "At
+    # most" and "Fewer than". "A few S" does not start with "few" and is not
+    # this form. "Few of the S" reaches this rule through L-44.
+    PatternRule(
+        r"^few\s+(?!of\b)(\w+)\s+(.+)$",
+        StatementType.UNIVERSAL_NEGATIVE,
+        "extract_few",
         priority=79
     ),
     # "Although A, B": both clauses are asserted.
@@ -2229,6 +2236,28 @@ class FormulaParser:
         return ParseResult(status=ParseStatus.SUCCESS, formula=formula, statement_type=stmt_type,
                            original_text=original, subjects=[subject_class],
                            predicates=[bounded, predicate], confidence=0.8)
+
+    def extract_few(self, match: re.Match, original: str,
+                    stmt_type: StatementType) -> 'ParseResult':
+        """
+        'Few S are P', 'Few S V ...' (ruling L-20 as revised, V-122): not
+        loaded, with 'At most n S' and 'Fewer than n S'. Read the same way,
+        ~Ex(MoreThanFew_S(x) & P(x)); the class term is not an entity. A
+        capitalised word after 'Few' is a name, not a class, and is left to
+        the other rules.
+        """
+        if self._g(match, 1)[:1].isupper():
+            return self._no_match(original)
+        subject_class = self._to_predicate_name(match.group(1))
+        predicate = self._to_predicate_name(match.group(2))
+        var = self._fresh_var()
+        bounded = f"MoreThanFew{subject_class}"
+        formula = Negation(Existential(var, Conjunction(
+            Predicate(bounded, [var]), Predicate(predicate, [var]))))
+        return ParseResult(status=ParseStatus.SUCCESS, formula=formula, statement_type=stmt_type,
+                           original_text=original, subjects=[subject_class],
+                           predicates=[bounded, predicate], confidence=0.8,
+                           warnings=["'Few S' read as not loaded, like 'At most n S' (L-20 as revised, V-122)."])
 
     def extract_unlike(self, match: re.Match, original: str,
                        stmt_type: StatementType) -> 'ParseResult':

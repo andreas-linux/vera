@@ -1050,16 +1050,44 @@ def test_conjunct_with_its_own_subject_unchanged(text, subjects):
 
 @pytest.mark.parametrize("text,some_text", [
     ("Most visitors to Velmora arrive by ferry.", "Some visitors to Velmora arrive by ferry."),
-    ("Few copies of the Brask Memorandum survive.", "Some copies of the Brask Memorandum survive."),
     ("Many maps of Orvik show the coast.", "Some maps of Orvik show the coast."),
     ("Several archives hold the Brask Memorandum.", "Some archives hold the Brask Memorandum."),
 ])
-def test_most_many_few_read_like_some(text, some_text):
-    # L-20: loaded like "Some S are P", through the same rule.
+def test_most_many_several_read_like_some(text, some_text):
+    # L-20: loaded like "Some S are P", through the same rule ("Few" is not,
+    # V-122, below).
     r, c = run(text)
     assert c == "e" and r.statement_type.name == "PARTICULAR_AFFIRMATIVE"
     assert str(r.formula) == str(run(some_text)[0].formula)
-    assert not ({"Most", "Few", "Many", "Several"} & set(r.entity_candidates))
+    assert not ({"Most", "Many", "Several"} & set(r.entity_candidates))
+
+
+# V-122 (L-20 as revised): "Few S are P" is NOT loaded, with "At most" and
+# "Fewer than"; read as ~Ex(MoreThanFew_S(x) & P(x)).
+@pytest.mark.parametrize("text,upper", [
+    ("Few copies of the Brask Memorandum survive.", "At most five copies of the Brask Memorandum survive."),
+    ("Few visitors to Orvik stay overnight.", "At most five visitors to Orvik stay overnight."),
+    ("Few of the visitors stay overnight.", "At most five visitors stay overnight."),
+])
+def test_few_not_loaded_like_at_most(text, upper):
+    r, c = run(text)
+    assert c == "n" == run(upper)[1]
+    assert str(r.formula).startswith("~∃") and "MoreThanFew" in str(r.formula)
+    assert "Few" not in r.entity_candidates
+
+
+@pytest.mark.parametrize("text", [
+    "A few visitors stay overnight.",          # "A few" is not "Few"
+    "Few Velmora residents arrive by ferry.",  # a name after the quantifier
+])
+def test_few_rule_leaves_other_shapes(text):
+    # Must NOT change: not read by the V-122 rule.
+    assert "MoreThanFew" not in str(run(text)[0].formula)
+
+
+def test_few_in_but_conjunction_keeps_b_loading():
+    # C009 P078's form: "Few" is n, but R5 keeps the loaded B ("most pupils").
+    assert run("Few teachers at the school ride bicycles, but most pupils walk.")[1] == "e"
 
 
 @pytest.mark.parametrize("text", [
@@ -1097,7 +1125,6 @@ def quant_pipeline():
     "Most letters to the Royal Society were answered.",
     "Some maps were deposited with the Royal Society.",
     "At least five scientists at CERN have written to the Royal Society.",
-    "Few visitors to CERN stay overnight.",
     "It is not the case that every report is held by the Royal Society.",
 ])
 def test_quantified_with_known_names_is_verified(quant_pipeline, text):
@@ -1109,13 +1136,23 @@ def test_quantified_with_known_names_is_verified(quant_pipeline, text):
 @pytest.mark.parametrize("text,outcome", [
     ("Most letters to Hogwarts were answered.", VerificationOutcome.NOT_EXISTS),
     ("At least five scientists at Zorvak wrote to the Royal Society.", VerificationOutcome.REFUSAL),
-    ("Few visitors to Zorvak stay overnight.", VerificationOutcome.REFUSAL),
     ("Some maps are old.", VerificationOutcome.REFUSAL),   # names nothing: refusal stands
 ])
 def test_quantified_still_blocks_unknown_or_missing_names(quant_pipeline, text, outcome):
     # Must NOT change to an allow: an unknown or fictional name blocks, and a
     # sentence that names nothing is still refused (fail closed, L-12).
     assert quant_pipeline.run(text).outcome is outcome
+
+
+@pytest.mark.parametrize("text", [
+    "Few visitors to CERN stay overnight.",
+    "Few visitors to Zorvak stay overnight.",
+])
+def test_few_needs_no_check_default_like_at_most(quant_pipeline, text):
+    # V-122: n, so default mode requires no check, as for "At most n S".
+    assert quant_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+    upper = text.replace("Few", "At most five")
+    assert quant_pipeline.run(upper).outcome is VerificationOutcome.NO_CHECK_REQUIRED
 
 
 def test_coordinated_predicate_names_on_the_right_are_checked(cond_pipeline):
