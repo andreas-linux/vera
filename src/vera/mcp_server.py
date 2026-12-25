@@ -20,7 +20,8 @@ Tools
 -----
 check_statement   full pipeline: parse, existential loading, E! lookups
 check_existence   one name: EXISTS / NOT_EXISTS / UNKNOWN, with provenance
-resolve_identity  identity relation between two names (Wessel 1992, D1 to D4)
+resolve_identity  whether two names lead to the same corpus record, or a
+                  stored relation (Wessel's D1 to D4 are not reasoned about)
 search_corpus     substring search over names and aliases
 corpus_stats      counts, including the named/resolvable provenance split
 
@@ -64,8 +65,8 @@ class VeraTools:
         return d
 
     def check_statement(self, statement: str, require_resolvable: bool = False,
-                        include_audit: bool = False) -> Dict[str, Any]:
-        r = self.pipeline.run(statement)
+                        include_audit: bool = False, strict: bool = False) -> Dict[str, Any]:
+        r = self.pipeline.run(statement, strict=strict)
         d = r.to_dict()
         if not include_audit:
             d.pop("audit_trail", None)
@@ -108,11 +109,14 @@ def build_server(tools: VeraTools):
     server = Server(name="vera", instructions=INSTRUCTIONS)
 
     @server.tool()
-    def check_statement(statement: str, require_resolvable: bool = False) -> dict:
+    def check_statement(statement: str, require_resolvable: bool = False,
+                        strict: bool = False) -> dict:
         """Verify a statement: parse it, decide whether it presupposes existence,
-        and check every subject in the E! Corpus. Returns outcome, evidence_basis,
-        per-subject existence with provenance, and allowed (true/false)."""
-        return tools.check_statement(statement, require_resolvable)
+        and check every named entity in the E! Corpus. Returns outcome, evidence_basis,
+        per-entity existence with provenance, and allowed (true/false). Set strict
+        to check named entities even in a statement that presupposes no existence
+        (a conditional, or "it is not the case that ...")."""
+        return tools.check_statement(statement, require_resolvable, strict=strict)
 
     @server.tool()
     def check_existence(name: str) -> dict:

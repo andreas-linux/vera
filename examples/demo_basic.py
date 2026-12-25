@@ -1,17 +1,25 @@
 #!/usr/bin/env python3
 """
-V.E.R.A. demo: hallucination prevention in action.
+V.E.R.A. example: the existence gate on five sentences.
 
-Runs a handful of statements through the full pipeline against the built-in
-demonstration corpus and shows which are allowed, which are blocked, and why.
+Runs five sentences through the full pipeline against the built-in
+demonstration corpus and shows which are allowed, which are blocked, and the
+existence lookups behind each verdict. The demonstration corpus is a handful of
+entries for trying the tool, not a knowledge base.
 
     python examples/demo_basic.py
+
+For your own corpus, pass it to the pipeline:
+``VERAPipeline(db_path="corpus.db", seed=False)``. For strict mode, which looks
+up every named entity even when the sentence presupposes nothing:
+``pipeline.run(statement, strict=True)``.
 """
 
 from vera import VERAPipeline, VerificationOutcome
 
 STATEMENTS = [
-    # n-type: no existence presupposition, so no E! check is needed
+    # n-type: no existence presupposition, so no E! check is needed (allowed
+    # without a lookup; this says nothing about whether it is true)
     "All swans are white.",
     # e-type, subject in the corpus and EXISTS: allowed
     "Socrates is mortal.",

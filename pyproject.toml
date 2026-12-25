@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "vera-ntp"
 dynamic = ["version"]
-description = "V.E.R.A. - Verified Existence and Reason Architecture: AI Hallucination Prevention using Non-Traditional Predication Theory"
+description = "V.E.R.A. (Verified Existence and Reason Architecture): an existence gate for English sentences, using the existential-loading rules of Non-Traditional Predication theory"
 readme = "README.md"
-license = {text = "GPL-3.0-or-later"}
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [
     {name = "Andreas Hamberger", email = "andreas@thehambergerreport.com"},
@@ -31,7 +32,6 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
@@ -56,27 +56,11 @@ dev = [
     "mypy>=1.8.0",
     "ruff>=0.1.14",
 ]
-api = [
-    "fastapi>=0.109.0",
-    "uvicorn[standard]>=0.27.0",
-    "pydantic>=2.5.0",
-]
-database = [
-    "psycopg2-binary>=2.9.9",
-    "sqlalchemy>=2.0.25",
-]
-wikidata = [
-    "requests>=2.31.0",
-    "SPARQLWrapper>=2.0.0",
-]
 mcp = [
     "mcp>=1.2",
 ]
-llm = [
-    "anthropic>=0.18.0",
-]
 all = [
-    "vera-ntp[dev,api,database,wikidata,llm]",
+    "vera-ntp[dev,mcp]",
 ]
 
 [project.urls]

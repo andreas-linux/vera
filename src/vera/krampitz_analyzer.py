@@ -1,20 +1,18 @@
 """
 V.E.R.A. Krampitz Load Analyzer
 ================================
-Layer 1 of the Triple-Layer Verification System
+Existential loading of a formula.
 
-Implements the Krampitz Rules (R1-R9) from Wessel (1992) to determine
-the existential loading characteristic (e or n) of NTP formulas.
+Implements the Krampitz rules (R1 to R9) from Wessel (1992) to determine
+the existential loading characteristic (e or n) of NTP formulas: e means the
+formula presupposes that its subjects exist, n that it does not. It judges
+loading only, not truth or validity.
 
 Source: Wessel, H. (1992). 'Existenz, Ununterscheidbarkeit, Identität.'
         Wissenschaftliche Zeitschrift der Humboldt-Universität zu Berlin,
         Reihe Geistes- und Sozialwiss. 41, pp. 30-39
 
         K.-H. Krampitz Dissertation B (1990)
-
-Author: V.E.R.A. Open Source Initiative
-Version: 0.1.0 (Prototype)
-Date: January 2026
 
 Copyright (C) 2026 V.E.R.A. Open Source Initiative
 
@@ -663,23 +661,23 @@ def run_test_suite():
 
 
 # =============================================================================
-# API Interface (for integration with V.E.R.A. services)
+# Dictionary interface
 # =============================================================================
 
 class KrampitzAPI:
     """
-    REST-like API interface for the Krampitz Analyzer.
-    Matches IF-003 specification from VERA_Interface_Specifications_v1.0
+    Returns an analysis as a plain dictionary, in the shape of interface IF-003
+    of the January 2026 interface draft (docs/archive/). No HTTP server or web
+    API exists; this is an in-process Python call.
     """
-    
+
     def __init__(self):
         self.analyzer = KrampitzAnalyzer()
-    
+
     def analyze(self, formula: Formula) -> dict:
         """
-        POST /api/v1/krampitz/analyze equivalent
-        
-        Returns response matching the interface specification.
+        Analyse a formula and return its characteristic, rule chain and
+        subformula analysis as a dictionary.
         """
         result = self.analyzer.analyze(formula)
         return {

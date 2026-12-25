@@ -1,126 +1,94 @@
 # Contributing to V.E.R.A.
 
-Thank you for your interest in contributing to V.E.R.A.! This project aims to make AI systems more trustworthy through formal logic verification.
+Thank you for your interest. V.E.R.A. is an existence gate: it decides whether an English sentence
+presupposes that something exists and, if so, checks that thing against a corpus of evidence. The
+[README](README.md) says what it does today and what it declines. Please read it first: a change
+that makes the engine answer more often but less carefully is not an improvement here.
 
-## Ways to Contribute
+## Setting up
 
-### 1. Code Contributions
+V.E.R.A. needs Python 3.10 or later and has no runtime dependencies.
 
-- **Bug fixes**: Found a bug? Submit a PR!
-- **Features**: Check the roadmap in issues for planned features
-- **Tests**: More test coverage is always welcome
-- **Documentation**: Help improve docs and examples
-
-### 2. Domain Expertise
-
-We especially welcome contributions from:
-
-- **Logicians**: Help validate and extend NTP rules
-- **Philosophers**: Input on existence, identity, and predication theory
-- **AI/ML Engineers**: Integration with LLM frameworks
-- **Data Engineers**: Wikidata ETL and E! Corpus population
-
-### 3. Documentation
-
-- Improve README and docstrings
-- Write tutorials and examples
-- Translate documentation
-- Create diagrams and visualizations
-
-## Development Setup
-
-```bash
-# Clone the repository
-git clone https://github.com/vera-project/vera.git
+```
+git clone https://github.com/andreas-linux/vera.git
 cd vera
-
-# Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install in development mode
-pip install -e ".[dev]"
-
-# Run tests
-pytest
-
-# Run linting
-black src tests
-isort src tests
-ruff check src tests
-mypy src
+python -m venv .venv
 ```
 
-## Pull Request Process
-
-1. **Fork** the repository
-2. **Create a branch** for your feature: `git checkout -b feature/amazing-feature`
-3. **Write tests** for your changes
-4. **Run the test suite**: `pytest`
-5. **Run linters**: `black . && isort . && ruff check .`
-6. **Commit** with clear messages: `git commit -m "Add amazing feature"`
-7. **Push** to your fork: `git push origin feature/amazing-feature`
-8. **Open a Pull Request**
-
-## Commit Message Format
+Activate the environment (`.venv\Scripts\activate` on Windows, `source .venv/bin/activate`
+elsewhere), then:
 
 ```
-<type>: <description>
-
-[optional body]
-
-[optional footer]
+pip install -e ".[test]"
+python -m pytest tests
 ```
 
-Types:
-- `feat`: New feature
-- `fix`: Bug fix
-- `docs`: Documentation only
-- `test`: Adding tests
-- `refactor`: Code change that neither fixes a bug nor adds a feature
-- `style`: Formatting, missing semicolons, etc.
-- `chore`: Maintenance tasks
+The test run ends with one skipped test unless the MCP SDK is installed (`pip install -e
+".[test,mcp]"`), which the MCP server test needs. CI runs the tests on Python 3.10 to 3.13 with
+the `test` and `mcp` extras, checks that the `vera` command runs, and builds the package.
 
-Example:
-```
-feat: add D3 strong distinguishability to identity resolution
+`pip install -e ".[dev]"` adds black, isort, ruff and mypy; their settings are in
+`pyproject.toml`. CI does not run them.
 
-Implements NTP D3 rule requiring E!(x) ∧ E!(y) for x ≠ y assertions.
-Updates IdentityResult to include existence verification for both entities.
+## What a change must show
 
-Closes #42
-```
+- **Tests with every change.** A fix comes with a test that fails before it and passes after.
+  A new sentence form comes with tests for the form and for nearby sentences that must not change.
+- **Never weaken a test to make it pass.** Do not delete, skip or loosen an existing test. If you
+  believe a test expects the wrong verdict, open an issue and say why.
+- **Fail closed.** When the engine cannot read a sentence or cannot look a name up, it must block
+  or refuse, never allow. A check that cannot run is a failure, not a pass.
+- **Say what a user sees.** If a change alters any verdict, list the sentences whose verdict
+  changes, in both the default and the strict mode, in the pull request.
 
-## Code Style
+## Sentence forms and the logic
 
-- Follow PEP 8
-- Use type hints
-- Write docstrings (Google style)
-- Keep functions focused and small
-- Comment complex NTP logic thoroughly
+Each sentence form the parser reads follows a written convention in
+[docs/SENTENCE_CONVENTIONS.md](docs/SENTENCE_CONVENTIONS.md): how the sentence is read, which
+names are checked, and whether it is existentially loaded. Implement a form only as its
+convention says. If a sentence needs a reading no convention covers, do not decide it in code:
+open an issue with the sentence and the readings you see. Readings of sentence forms are decided
+by the maintainer.
 
-## NTP-Specific Guidelines
+The loading rules R1 to R9 come from Wessel (1992) and K.-H. Krampitz. Keep their numbering as in
+the README and the specification documents in `docs/Preliminary/`, cite the source for any rule
+you touch, and keep validated rules apart from implementation choices in comments and docstrings.
 
-When working with NTP logic:
+## Corpus entries
 
-1. **Cite sources**: Reference Wessel (1992) or NTP_Formal_Specification for rules
-2. **Preserve rule numbering**: R1-R9 must match the validated specification
-3. **Document edge cases**: NTP has subtle distinctions (e.g., inner vs outer negation)
-4. **Test with philosophical examples**: "Pegasus flies" vs "Socrates is mortal"
+The verdict is only as good as the corpus, so every entry needs a source: a URL that can be
+re-read (`vera corpus add ... --url`) or, failing that, a source identified by name
+(`--named-source`). `vera import citations` builds entries from numbered references; `vera import
+table` records names as candidates only, which are never evidence. Corpus files are not part of
+this repository; send a proposal for shared entries as an issue first.
 
-## Questions?
+## Test data
 
-- Open an issue for bugs or feature requests
-- Start a discussion for questions or ideas
-- Contact maintainers for sensitive matters
+- Use invented names, or well-known public entities stated neutrally ("Aspirin is an analgesic").
+- No real private persons.
+- No names of real iwi, hapū or rōpū.
+- What is said about real people and organisations stays bland and neutral.
 
-## Code of Conduct
+## Writing
 
-- Be respectful and inclusive
-- Focus on constructive feedback
-- Assume good intentions
-- Help newcomers
+British English in code comments, docstrings and documents. No em dashes. Macrons on te reo Māori
+words. Plain statements: say what the code does, and do not claim more than a test or a run shows.
+No figure about how well the engine does belongs anywhere but
+[docs/EVALUATION.md](docs/EVALUATION.md), with its set, date and limits.
 
----
+## Pull requests
 
-*"Truth is a feature, not an option."*
+1. Fork the repository and create a branch (`fix/...`, `docs/...`, `feature/...`).
+2. Make the change with its tests; run `python -m pytest tests`.
+3. Write a commit message that says what changed and why.
+4. Open a pull request against `main`, with the verdict changes listed if there are any.
+
+## Questions
+
+Open an issue at <https://github.com/andreas-linux/vera/issues> for bugs, sentence forms and
+questions. Be respectful, give constructive feedback and assume good intentions.
+
+## Licence
+
+V.E.R.A. is licensed under GPL-3.0-or-later. By contributing you agree that your contribution is
+licensed under the same terms.

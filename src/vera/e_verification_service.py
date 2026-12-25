@@ -1,16 +1,20 @@
 """
 V.E.R.A. E! Verification Service
 ==================================
-Layer 2 of the Triple-Layer Verification System
+The E! Corpus lookup.
 
-Implements the E! Corpus: a SQLite-backed store of verified entity existence
-facts. All existence claims in V.E.R.A. must pass through this service before
-being asserted in any response.
+Implements the E! Corpus: a local SQLite store of entities, each with an
+existence status and the source behind it. The pipeline asks this service
+about every subject that needs evidence; nothing is asserted to exist without
+a corpus entry.
 
-Architecture Role:
-- Implements IF-002 (E! Corpus API) from VERA_Interface_Specifications_v1_0
-- Called by VERAPipeline after Layer 1 (Krampitz) confirms e-type loading
+Role:
+- Lookup interface IF-002 of the January interface specification, as a
+  Python class (there is no network service)
+- Called by VERAPipeline once the formula's characteristic is known
 - Returns EXISTS / NOT_EXISTS / UNKNOWN with provenance for every entity
+- ``resolve_identity`` reports whether two names lead to the same corpus
+  record, or a stored relation; Wessel's D1 to D4 are not reasoned about
 
 NTP Principle:
     Existence (E!) is always separate from predication (M).
@@ -21,12 +25,13 @@ Source: Wessel, H. (1992). 'Existenz, Ununterscheidbarkeit, Identitaet.'
         Wissenschaftliche Zeitschrift der Humboldt-Universitaet zu Berlin,
         Reihe Geistes- und Sozialwiss. 41, pp. 30-39
 
-Author: V.E.R.A. Open Source Initiative
-Version: 0.2.0 (unified E! Corpus schema, see corpus_schema.py)
-Date: October 2026
+Schema: see corpus_schema.py (one schema, with migrations).
+
+Licence: GPL-3.0-or-later
 """
 
 import sqlite3
+import unicodedata
 import uuid
 import json
 from dataclasses import dataclass, field, asdict
@@ -41,6 +46,21 @@ from .corpus_schema import SCHEMA_VERSION, current_version, migrate
 # =============================================================================
 # Type Definitions
 # =============================================================================
+
+def fold_name(name: Optional[str]) -> str:
+    """
+    Fold a name for matching: full Unicode case folding, and macrons removed.
+
+    Only the macron (U+0304) is removed. Other diacritics are kept, because
+    "é" and "e" can distinguish names; the macron-less spelling of a te reo
+    Māori name is the same name written without its macrons (ruling L-6).
+    """
+    if not name:
+        return ""
+    decomposed = unicodedata.normalize("NFD", name)
+    without_macrons = decomposed.replace("\u0304", "")
+    return unicodedata.normalize("NFC", without_macrons).casefold().strip()
+
 
 class ExistenceStatus(Enum):
     """Possible outcomes of an existence check."""
@@ -402,6 +422,7 @@ class EVerificationService:
             uri = Path(db_path).resolve().as_uri() + "?mode=ro"
             self._conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
             self._conn.row_factory = sqlite3.Row
+            self._conn.create_function("vera_fold", 1, fold_name, deterministic=True)
             version = current_version(self._conn)
             if version != SCHEMA_VERSION:
                 self._conn.close()
@@ -412,6 +433,7 @@ class EVerificationService:
             return
         self._conn = sqlite3.connect(db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
+        self._conn.create_function("vera_fold", 1, fold_name, deterministic=True)
         self.migrations_applied = migrate(self._conn)
         self._conn.execute("PRAGMA foreign_keys = ON")
         if seed:
@@ -786,6 +808,12 @@ class EVerificationService:
         self._conn.commit()
         return prov_id
 
+    def all_names(self) -> List[str]:
+        """Every canonical name and alias in the corpus; no audit entry (strict-mode tokeniser, V-089)."""
+        rows = self._conn.execute(
+            "SELECT canonical_name AS n FROM entities UNION SELECT alias_name AS n FROM aliases").fetchall()
+        return [r["n"] for r in rows if r["n"]]
+
     def find_entity_id(self, name: str) -> Optional[str]:
         """Entity id for a canonical name or alias, case-insensitive; no audit entry."""
         row = self._find_entity(name.strip(), True)
@@ -855,6 +883,27 @@ class EVerificationService:
                    JOIN aliases a ON e.entity_id = a.entity_id
                    WHERE a.alias_name = ? COLLATE NOCASE""",
                 (name,),
+            )
+            row = cur.fetchone()
+            if row:
+                return row
+        # SQLite's NOCASE folds ASCII letters only, so "ōtepoti" did not
+        # match "Ōtepoti" (defect UNI). Second pass on a miss: compare
+        # names folded for case in full Unicode and with macrons removed,
+        # so a macron-less spelling finds the macronised entry (ruling L-6).
+        # This pass scans the table; it runs only after the indexed lookups
+        # have missed.
+        key = fold_name(name)
+        cur.execute("SELECT * FROM entities WHERE vera_fold(canonical_name) = ?", (key,))
+        row = cur.fetchone()
+        if row:
+            return row
+        if include_aliases:
+            cur.execute(
+                """SELECT e.* FROM entities e
+                   JOIN aliases a ON e.entity_id = a.entity_id
+                   WHERE vera_fold(a.alias_name) = ?""",
+                (key,),
             )
             return cur.fetchone()
         return None

@@ -184,7 +184,8 @@ def test_read_only_check_writes_nothing(tmp_path, capsys):
 
 def test_unwritable_corpus_is_not_evaluated_not_a_traceback(tmp_path, capsys):
     import os
-    if os.geteuid() == 0:
+    # os.geteuid does not exist on Windows; there is no root there.
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
         pytest.skip("root can write a read-only file")
     db = tmp_path / "c.db"
     main(["--db", str(db), "corpus", "init"])
@@ -207,3 +208,39 @@ def test_read_only_refuses_old_schema(tmp_path):
     conn.close()
     with pytest.raises(SystemExit, match="schema"):
         main(["--db", str(db), "--read-only", "corpus", "stats"])
+
+
+# Q-009 item 0c: on a console that cannot encode the logic symbols (cp1252),
+# `vera check` printed the verdict line, then raised UnicodeEncodeError and
+# exited 1; with --json it printed nothing. The verdict and exit code must be
+# the same as on a UTF-8 console.
+def _run_cli(args, encoding):
+    import os
+    import subprocess
+    import sys
+    env = dict(os.environ, PYTHONIOENCODING=encoding, PYTHONUTF8="0")
+    return subprocess.run([sys.executable, "-m", "vera.cli", *args], capture_output=True,
+                          env=env, timeout=120)
+
+
+@pytest.mark.parametrize("statement,code", [
+    ("All swans are white.", EXIT_ALLOWED),          # n-type: formula with a quantifier symbol
+    ("Sherlock Holmes is a detective.", EXIT_BLOCKED),
+])
+def test_check_on_cp1252_console(statement, code):
+    r = _run_cli(["check", statement], "cp1252")
+    assert r.returncode == code, r.stderr.decode("cp1252", "replace")
+    assert b"Traceback" not in r.stderr
+    ref = _run_cli(["check", statement], "utf-8")
+    assert ref.returncode == code
+    assert r.stdout.decode("cp1252").splitlines()[0] == ref.stdout.decode("utf-8").splitlines()[0]
+
+
+def test_check_json_on_cp1252_console():
+    r = _run_cli(["--json", "check", "All swans are white."], "cp1252")
+    assert r.returncode == EXIT_ALLOWED, r.stderr.decode("cp1252", "replace")
+    d = json.loads(r.stdout.decode("cp1252"))
+    ref = json.loads(_run_cli(["--json", "check", "All swans are white."], "utf-8").stdout.decode("utf-8"))
+    # Must NOT change: the same record, symbols included, whatever the console.
+    for k in ("outcome", "characteristic", "formula", "subjects", "exit_code"):
+        assert d.get(k) == ref.get(k)
