@@ -199,6 +199,19 @@ PATTERN_RULES = [
     ),
     # "A, nor is Y", "A, nor did Y" (ellipsis): the elided clause is A with Y
     # as its subject; read by the conjunction rule (Q-001, rulings L-1, L-10).
+    # "A, but B" (R5): a conjunction of two asserted clauses, loaded if either
+    # is. It was cut off as a trailing clause, so B's loading was lost: C011
+    # P250 and C009 P078 ("Few teachers ... ride bicycles, but most pupils
+    # walk.") were read from A alone. Only one comma in the sentence and no
+    # other clause punctuation, so the place where B begins is marked; the
+    # extractor gives up (and the old route applies) unless both conjuncts
+    # parse.
+    PatternRule(
+        r"^([^,;:]+),\s+but\s+([^,;:]+)$",
+        StatementType.CONJUNCTION,
+        "extract_but_conjunction",
+        priority=104
+    ),
     PatternRule(
         r"^(.+?),\s+(nor\s+(?:is|are|was|were|does|do|did|has|have|had|can|could|will|would)\s+.+)$",
         StatementType.CONJUNCTION,
@@ -370,16 +383,23 @@ PATTERN_RULES = [
         "extract_quantified_generic",
         priority=79
     ),
-    # "Most/Many/Few/Several S ..." (ruling L-20, V-064): loaded like "Some
+    # "Most/Many/Several S ..." (ruling L-20, V-064, V-122): loaded like "Some
     # S ...", and read through the same rule. "Many of the S ..." is left
     # alone (the class is not the word after the quantifier). Q-001, V-094.
-    # "Few" is ruled NOT loaded by V-122; not yet implemented (it needs
-    # "A, but B" read as a conjunction first; see the handover of 25 Dec).
     PatternRule(
         # "Almost all / Nearly all S" (ruling L-38, V-106): loaded, like "Most".
-        r"^(?:most|many|few|several|almost\s+all|nearly\s+all)\s+(?!of\b)(\w+)\s+(.+)$",
+        r"^(?:most|many|several|almost\s+all|nearly\s+all)\s+(?!of\b)(\w+)\s+(.+)$",
         StatementType.PARTICULAR_AFFIRMATIVE,
         "extract_quantified_generic",
+        priority=79
+    ),
+    # "Few S are P" (ruling L-20 as revised, V-122): NOT loaded, with "At
+    # most" and "Fewer than". "A few S" does not start with "few" and is not
+    # this form. "Few of the S" reaches this rule through L-44.
+    PatternRule(
+        r"^few\s+(?!of\b)(\w+)\s+(.+)$",
+        StatementType.UNIVERSAL_NEGATIVE,
+        "extract_few",
         priority=79
     ),
     # "Although A, B": both clauses are asserted.
@@ -2216,6 +2236,28 @@ class FormulaParser:
                            original_text=original, subjects=[subject_class],
                            predicates=[bounded, predicate], confidence=0.8)
 
+    def extract_few(self, match: re.Match, original: str,
+                    stmt_type: StatementType) -> 'ParseResult':
+        """
+        'Few S are P', 'Few S V ...' (ruling L-20 as revised, V-122): not
+        loaded, with 'At most n S' and 'Fewer than n S'. Read the same way,
+        ~Ex(MoreThanFew_S(x) & P(x)); the class term is not an entity. A
+        capitalised word after 'Few' is a name, not a class, and is left to
+        the other rules.
+        """
+        if self._g(match, 1)[:1].isupper():
+            return self._no_match(original)
+        subject_class = self._to_predicate_name(match.group(1))
+        predicate = self._to_predicate_name(match.group(2))
+        var = self._fresh_var()
+        bounded = f"MoreThanFew{subject_class}"
+        formula = Negation(Existential(var, Conjunction(
+            Predicate(bounded, [var]), Predicate(predicate, [var]))))
+        return ParseResult(status=ParseStatus.SUCCESS, formula=formula, statement_type=stmt_type,
+                           original_text=original, subjects=[subject_class],
+                           predicates=[bounded, predicate], confidence=0.8,
+                           warnings=["'Few S' read as not loaded, like 'At most n S' (L-20 as revised, V-122)."])
+
     def extract_unlike(self, match: re.Match, original: str,
                        stmt_type: StatementType) -> 'ParseResult':
         """
@@ -2626,6 +2668,48 @@ class FormulaParser:
             warnings=warnings,
             subject_guessed=left_result.subject_guessed or right_result.subject_guessed
         )
+
+    _ANAPHORIC_OPENERS = {"he", "she", "it", "they", "him", "her", "them", "his", "its", "their",
+                          "both", "this", "that", "these", "those", "one", "each", "either",
+                          "neither", "there", "such", "another", "other", "others"}
+
+    def extract_but_conjunction(self, match: re.Match, original: str,
+                                stmt_type: StatementType) -> ParseResult:
+        """
+        'A, but B' -> A & B (R5). Gives up when the sentence opens with
+        sentential negation (the opener keeps scope over the whole text, as
+        for 'A; B') or when either conjunct does not parse; the sentence then
+        goes the way it went before (trailing clause removed, its names still
+        looked up).
+        """
+        if self._OUTER_NEGATION_OPENER.match(original.strip()):
+            return self._no_match(original)
+        # B whose subject points back into A ("..., but she is remembered in
+        # Wellington", "..., but both are younger ...", "..., but its
+        # translations ...", "..., but the citation is brief"): the engine
+        # does not resolve anaphora, so B's subject could not be looked up and
+        # the sentence would be refused (C001 P061, C007 P133, C009 P297,
+        # C011 P164, C008 P287). Such a B is left to the old route. A listed
+        # name with "the" ("the Royal Society", L-46) is not an anaphor.
+        right = self._g(match, 2).strip()
+        words = right.split()
+        if words and (words[0].lower() in self._ANAPHORIC_OPENERS
+                      or (words[0].lower() == "the" and len(words) > 1 and words[1][:1].islower())):
+            return self._no_match(original)
+        result = self.extract_conjunction(match, original, stmt_type)
+        if result.status == ParseStatus.FAILED or any(
+                w.startswith("Could not parse") for w in result.warnings):
+            return self._no_match(original)
+        # Both conjuncts quantified ("Every house has a garden, but no house
+        # has a pond"): the subjects are class terms, not entities, so the
+        # result keeps a quantified type and strict mode does not look the
+        # classes up (C001 P300, C007 P239, C008 P041 refused in strict mode).
+        left_type = self.parse(self._g(match, 1).strip()).statement_type
+        right_type = self.parse(right).statement_type
+        if all(t.name.startswith(("UNIVERSAL", "PARTICULAR")) for t in (left_type, right_type)):
+            result.statement_type = left_type
+        result.warnings.append("'A, but B' read as the conjunction A & B (R5).")
+        return result
 
     def extract_disjunction(self, match: re.Match, original: str,
                             stmt_type: StatementType) -> ParseResult:

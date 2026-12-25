@@ -1050,16 +1050,44 @@ def test_conjunct_with_its_own_subject_unchanged(text, subjects):
 
 @pytest.mark.parametrize("text,some_text", [
     ("Most visitors to Velmora arrive by ferry.", "Some visitors to Velmora arrive by ferry."),
-    ("Few copies of the Brask Memorandum survive.", "Some copies of the Brask Memorandum survive."),
     ("Many maps of Orvik show the coast.", "Some maps of Orvik show the coast."),
     ("Several archives hold the Brask Memorandum.", "Some archives hold the Brask Memorandum."),
 ])
-def test_most_many_few_read_like_some(text, some_text):
-    # L-20: loaded like "Some S are P", through the same rule.
+def test_most_many_several_read_like_some(text, some_text):
+    # L-20: loaded like "Some S are P", through the same rule ("Few" is not,
+    # V-122, below).
     r, c = run(text)
     assert c == "e" and r.statement_type.name == "PARTICULAR_AFFIRMATIVE"
     assert str(r.formula) == str(run(some_text)[0].formula)
-    assert not ({"Most", "Few", "Many", "Several"} & set(r.entity_candidates))
+    assert not ({"Most", "Many", "Several"} & set(r.entity_candidates))
+
+
+# V-122 (L-20 as revised): "Few S are P" is NOT loaded, with "At most" and
+# "Fewer than"; read as ~Ex(MoreThanFew_S(x) & P(x)).
+@pytest.mark.parametrize("text,upper", [
+    ("Few copies of the Brask Memorandum survive.", "At most five copies of the Brask Memorandum survive."),
+    ("Few visitors to Orvik stay overnight.", "At most five visitors to Orvik stay overnight."),
+    ("Few of the visitors stay overnight.", "At most five visitors stay overnight."),
+])
+def test_few_not_loaded_like_at_most(text, upper):
+    r, c = run(text)
+    assert c == "n" == run(upper)[1]
+    assert str(r.formula).startswith("~∃") and "MoreThanFew" in str(r.formula)
+    assert "Few" not in r.entity_candidates
+
+
+@pytest.mark.parametrize("text", [
+    "A few visitors stay overnight.",          # "A few" is not "Few"
+    "Few Velmora residents arrive by ferry.",  # a name after the quantifier
+])
+def test_few_rule_leaves_other_shapes(text):
+    # Must NOT change: not read by the V-122 rule.
+    assert "MoreThanFew" not in str(run(text)[0].formula)
+
+
+def test_few_in_but_conjunction_keeps_b_loading():
+    # C009 P078's form: "Few" is n, but R5 keeps the loaded B ("most pupils").
+    assert run("Few teachers at the school ride bicycles, but most pupils walk.")[1] == "e"
 
 
 @pytest.mark.parametrize("text", [
@@ -1097,7 +1125,6 @@ def quant_pipeline():
     "Most letters to the Royal Society were answered.",
     "Some maps were deposited with the Royal Society.",
     "At least five scientists at CERN have written to the Royal Society.",
-    "Few visitors to CERN stay overnight.",
     "It is not the case that every report is held by the Royal Society.",
 ])
 def test_quantified_with_known_names_is_verified(quant_pipeline, text):
@@ -1109,13 +1136,23 @@ def test_quantified_with_known_names_is_verified(quant_pipeline, text):
 @pytest.mark.parametrize("text,outcome", [
     ("Most letters to Hogwarts were answered.", VerificationOutcome.NOT_EXISTS),
     ("At least five scientists at Zorvak wrote to the Royal Society.", VerificationOutcome.REFUSAL),
-    ("Few visitors to Zorvak stay overnight.", VerificationOutcome.REFUSAL),
     ("Some maps are old.", VerificationOutcome.REFUSAL),   # names nothing: refusal stands
 ])
 def test_quantified_still_blocks_unknown_or_missing_names(quant_pipeline, text, outcome):
     # Must NOT change to an allow: an unknown or fictional name blocks, and a
     # sentence that names nothing is still refused (fail closed, L-12).
     assert quant_pipeline.run(text).outcome is outcome
+
+
+@pytest.mark.parametrize("text", [
+    "Few visitors to CERN stay overnight.",
+    "Few visitors to Zorvak stay overnight.",
+])
+def test_few_needs_no_check_default_like_at_most(quant_pipeline, text):
+    # V-122: n, so default mode requires no check, as for "At most n S".
+    assert quant_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+    upper = text.replace("Few", "At most five")
+    assert quant_pipeline.run(upper).outcome is VerificationOutcome.NO_CHECK_REQUIRED
 
 
 def test_coordinated_predicate_names_on_the_right_are_checked(cond_pipeline):
@@ -1389,15 +1426,20 @@ def test_does_not_exist_as_is_denial(text, name):
 
 @pytest.mark.parametrize("text", [
     # A second clause after the "as" phrase: not a list of noun phrases.
-    "Hogwarts does not exist as a school, but Wellington is a city.",
     "Hogwarts does not exist as a school, a place that is listed by the Royal Society.",
 ])
 def test_does_not_exist_as_rule_does_not_swallow_a_clause(text):
-    # The "as" rule itself does not take the comma clause: the sentence goes
-    # the same way as "X does not exist in Y, but ..." did before (the
-    # trailing clause is removed and said so).
+    # The "as" rule itself does not take the comma clause: the trailing clause
+    # is removed and said so.
     r, _ = run(text)
     assert any(w.startswith("Trailing clause") for w in r.warnings)
+
+
+def test_does_not_exist_as_rule_leaves_but_clause_to_r5():
+    # The "as" rule does not take ", but B" either: B is the second conjunct
+    # of A & B (R5), with its own subject.
+    r, c = run("Hogwarts does not exist as a school, but Wellington is a city.")
+    assert c == "e" and str(r.formula) == "(~E!(hogwarts) ∧ City(wellington))"
 
 
 def test_does_not_exist_as_tied_to_a_time_not_a_denial():
@@ -1443,10 +1485,10 @@ def test_there_is_no_unnamed_or_clause_unchanged(text):
 
 
 def test_there_is_no_rule_does_not_swallow_a_clause():
-    # The L-43 rule itself does not take the comma clause (removed and said so,
-    # as for every denial followed by a trailing clause).
-    r, _ = run("There is no Kelmarch in the atlas, but Brask is listed.")
-    assert any(w.startswith("Trailing clause") for w in r.warnings)
+    # The L-43 rule itself does not take the comma clause: ", but B" is the
+    # second conjunct of A & B (R5), with Brask its subject.
+    r, c = run("There is no Kelmarch in the atlas, but Brask is listed.")
+    assert c == "e" and str(r.formula).startswith("(~E!(kelmarch) ∧ ") and "brask" in r.subjects
 
 
 def test_there_is_no_called_still_l19():
@@ -1515,6 +1557,18 @@ def test_trailing_as_reported_l45(text, subjects):
     assert c == "e" and "Reports" in r.predicates and set(r.subjects) == subjects
 
 
+@pytest.mark.parametrize("text,source", [
+    # L-49 (V-172): the source of L-45 may be any phrase, indefinite or quantified.
+    ("Narnia is not real, as an old atlas makes clear.", "old atlas"),
+    ("Narnia is not real, as every handbook confirms.", "every handbook"),
+])
+def test_trailing_as_any_source_l49(c008_pipeline, text, source):
+    r, c = run(text)
+    assert c == "e" and "Reports" in r.predicates and {source, "narnia"} <= set(r.subjects)
+    # The subject is checked: the denial is reported, so Narnia blocks.
+    assert c008_pipeline.run(text).outcome is VerificationOutcome.NOT_EXISTS
+
+
 @pytest.mark.parametrize("text", [
     "Narnia is not real, as far as anyone knows.",            # no reporting verb at the end
     "Wellington is a city, as Wellington grew.",              # "grew" is not a reporting verb
@@ -1538,7 +1592,6 @@ def test_trailing_as_reported_pipeline(c008_pipeline, strict):
 # still looked up ("Hogwarts does not exist, but Gandalf is a wizard" was
 # NO_CHECK_REQUIRED with Gandalf unchecked).
 @pytest.mark.parametrize("text,names", [
-    ("Hogwarts does not exist, but Gandalf is a wizard.", ["Gandalf"]),
     ("Narnia is not real, although the Royal Society has a map of it.", ["Royal Society"]),
     ("Hogwarts does not exist, though Wellington has a school.", ["Wellington"]),
 ])
@@ -1548,14 +1601,114 @@ def test_removed_clause_names_recorded(text, names):
 
 
 @pytest.mark.parametrize("text,outcome", [
-    ("Hogwarts does not exist, but Gandalf is a wizard.", "NOT_EXISTS"),
-    ("Hogwarts does not exist, but Ostermark Harbour is a port.", "REFUSAL"),
     ("Narnia is not real, although the Royal Society has a map of it.", "NO_CHECK_REQUIRED"),
 ])
 def test_removed_clause_names_checked_default(c008_pipeline, text, outcome):
     r = c008_pipeline.run(text)
     assert r.characteristic == "n" and r.outcome.name == outcome
     assert r.unchecked_entity_candidates == []
+
+
+# R5: "A, but B" is the conjunction A & B, loaded if either conjunct is. It was
+# cut off as a trailing clause (C011 P250, C009 P078), so B's loading was lost.
+# The outcomes of the two sentences the item-2 tests used do not change.
+@pytest.mark.parametrize("text,outcome", [
+    ("Hogwarts does not exist, but Gandalf is a wizard.", "NOT_EXISTS"),
+    ("Hogwarts does not exist, but Ostermark Harbour is a port.", "REFUSAL"),
+])
+def test_but_conjunction_outcomes_unchanged(c008_pipeline, text, outcome):
+    r = c008_pipeline.run(text)
+    assert r.characteristic == "e" and r.outcome.name == outcome
+    assert r.unchecked_entity_candidates == []
+
+
+@pytest.mark.parametrize("text,formula", [
+    ("Hogwarts does not exist, but Gandalf is a wizard.", "(~E!(hogwarts) ∧ Wizard(gandalf))"),
+    ("Some teachers ride bicycles, but most pupils walk.",
+     "(∃x1((Teachers(x1) ∧ RideBicycles(x1))) ∧ ∃x1((Pupils(x1) ∧ Walk(x1))))"),
+    ("Isaac Newton is a physicist, but Marie Curie is a chemist.",
+     "(Physicist(isaac newton) ∧ Chemist(marie curie))"),
+])
+def test_but_is_conjunction_r5(text, formula):
+    r, c = run(text)
+    assert c == "e" and str(r.formula) == formula
+    assert any("R5" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("text", [
+    # B's subject points back into A; the engine does not resolve anaphora, so
+    # B is left to the old route (C001 P061, C007 P133, C011 P164 forms).
+    "Isaac Newton is a physicist, but he is also remembered in Wellington.",
+    "Isaac Newton is older than Marie Curie, but both are younger than Wellington.",
+    "Isaac Newton is a physicist, but the citation is brief.",
+])
+def test_but_anaphoric_second_clause_left_to_old_route(text):
+    r, _ = run(text)
+    assert not any("'A, but B'" in w for w in r.warnings)
+    assert any(w.startswith("Trailing clause") for w in r.warnings)
+
+
+def test_but_named_the_subject_is_not_anaphoric():
+    # A listed name with "the" (L-46) is a name, so the rule applies.
+    r, _ = run("Hogwarts does not exist, but the Royal Society is old.")
+    assert any("'A, but B'" in w for w in r.warnings) and "royal society" in r.subjects
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_denied_name_with_pronoun_back_stays_checked(c008_pipeline, strict):
+    # L-48 (V-171): a pronoun for the denied name loads it (R1 as written).
+    r = c008_pipeline.run("Hogwarts does not exist, but the Royal Society discussed it at length.",
+                          strict=strict)
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+@pytest.mark.parametrize("strict", [False, True])
+def test_but_two_quantified_conjuncts_not_looked_up(c008_pipeline, strict):
+    # Class terms are not entities: two quantified n conjuncts need no lookup
+    # in either mode (C007 P239's form refused in strict mode otherwise).
+    r = c008_pipeline.run("Every house on the street has a garden, but no house has a pond.", strict=strict)
+    assert r.characteristic == "n" and r.outcome is VerificationOutcome.NO_CHECK_REQUIRED
+
+
+def test_but_two_unloaded_conjuncts_stay_n():
+    # R5: neither conjunct loaded, so the conjunction is n.
+    assert run("No dragons breathe fire, but no unicorns fly.")[1] == "n"
+
+
+def test_but_under_sentential_negation_keeps_wide_scope():
+    # Sentential negation keeps scope over the whole text (as for "A; B"):
+    # ~(A & B), n by R2, not (~A) & B.
+    r, c = run("It is not the case that Gandalf is a wizard, but Narnia is far away.")
+    assert str(r.formula).startswith("~(") and c == "n"
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: no "but", so the trailing clause route is unchanged.
+    "Hogwarts does not exist, despite the popularity of the novels.",
+    "Narnia is not real, although the Royal Society has a map of it.",
+])
+def test_but_rule_not_applied_without_but(text):
+    r, c = run(text)
+    assert c == "n" and not any("'A, but B'" in w for w in r.warnings)
+
+
+@pytest.mark.parametrize("strict,outcome", [(False, "VERIFIED"), (True, "NOT_EXISTS")])
+def test_denied_name_in_conjunction_not_looked_up_default(c008_pipeline, strict, outcome):
+    # R1: ~E!(x) does not load x. A true denial joined to a loaded clause about
+    # an existing entity was NOT_EXISTS (a wrong verdict) because the denied name
+    # was looked up. Strict mode keeps every lookup (gate reading, L-11).
+    for text in ("Hogwarts does not exist, but Isaac Newton is a physicist.",
+                 "Hogwarts is not real, and Isaac Newton is a physicist."):
+        assert c008_pipeline.run(text, strict=strict).outcome.name == outcome
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: reported speech keeps its subject checked (L-26, L-45).
+    "Hogwarts is not real, according to the Royal Society.",
+    "Narnia is not real, as the Royal Society makes clear.",
+])
+def test_denied_name_reported_still_checked(c008_pipeline, text):
+    assert c008_pipeline.run(text).outcome is VerificationOutcome.NOT_EXISTS
 
 
 @pytest.mark.parametrize("text", [
