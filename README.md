@@ -195,7 +195,8 @@ VERIFIED resolvable
 one; `run(sentence, strict=True)` is strict mode.
 
 `vera.claim_extractor` splits longer text, or JSON returned by a tool call, into single claims.
-It reads each sentence with the same parser, reports its subjects, its names, its characteristic
+It is experimental in 0.2.0: a first version, covered by unit tests but never scored on an unseen
+set, and it has no evaluation figures of its own. It reads each sentence with the same parser, reports its subjects, its names, its characteristic
 and whether it needs an existence check, skips questions, and looks nothing up; each claim then
 goes to `run()` for its verdict:
 

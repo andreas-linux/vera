@@ -46,7 +46,8 @@ things. The package version stays `0.2.0.dev0` until the release is tagged.
 - **One sentence per check.** Input that holds more than one sentence is refused with error code
   VERA-008 (exit code 1), instead of being read as one formula that could leave the names of the
   later sentences unchecked. Check each sentence on its own.
-- **`vera.claim_extractor`**: `ClaimExtractor().extract(text)` splits text, or JSON returned by a
+- **`vera.claim_extractor`** (experimental: a first version, unit-tested, never scored on an
+  unseen set, no evaluation figures of its own): `ClaimExtractor().extract(text)` splits text, or JSON returned by a
   tool call, into claims and reports for each its subjects, every proper name in it, its
   characteristic (e or n), whether it needs an existence check, and whether it is hedged
   (information only). It reads each sentence with the engine's own parser, skips questions, and
@@ -222,7 +223,8 @@ was described and is not in 0.2.0:
   no such file exists in any commit. 0.2.0 carries the first committed version,
   `vera.claim_extractor`. It keeps the class names and fields recorded for Episode 21, replaces
   its six regular expressions with the engine's own parser, checks hedged sentences like any
-  other, and looks nothing up itself. Replaced by a new version.
+  other, and looks nothing up itself. It is marked experimental: unit-tested, never scored on an
+  unseen set. Replaced by a new version.
 - **The hedge filter.** Episode 21 (June 2026) described a filter that set aside modal and hedged
   sentences ("might", "may", "reportedly") instead of checking them. 0.2.0 has no such filter: a
   hedged sentence is read and checked like any other, and the hedge is information only. "Sherlock

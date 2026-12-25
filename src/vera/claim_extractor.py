@@ -4,6 +4,10 @@ V.E.R.A. Claim Extraction Module
 Segments unstructured text or tool-call output into claims that the
 Krampitz analyser can classify and the E! Verification Service can check.
 
+Status: experimental in 0.2.0. This is a first version: it is covered by
+unit tests, it has never been scored on an unseen evaluation set, and it
+has no evaluation figures of its own.
+
 History, stated plainly: Episode 21 of V.E.R.A. Saturday (June 2026)
 described `claim_extractor.py` v0.1.0. That file was produced in a working
 session and never reached this repository. This module is the first
