@@ -1,6 +1,6 @@
 # V.E.R.A. Requirements Catalogue
 
-Version 2.1 | 24 December 2026 | Status: draft (not signed)
+Version 2.2 | 31 December 2026 | Engine: the 0.2.0 release (commit 42cbde2) | Status: draft (not signed)
 
 This catalogue lists what V.E.R.A. was asked to do and where each request stands in 0.2.0. It
 starts from the January 2026 business requirements catalogue (version 1.0, kept for the record in
@@ -8,8 +8,8 @@ starts from the January 2026 business requirements catalogue (version 1.0, kept 
 and adds the requirements the code meets that the January catalogue never wrote down. The January
 texts are shortened here; the wording that matters for each status is kept.
 
-Every status below was checked by running the engine or by a named test at the engine version
-this release is built from. "Built" means the behaviour is present and exercised; it does not mean
+Every status below was checked at the 0.2.0 release by running the engine, by a named test or, where
+neither applies, by reading the code or the document named. "Built" means the behaviour is present and exercised; it does not mean
 it has been measured correct on unseen text. Measured results are in [EVALUATION.md](EVALUATION.md)
 and nowhere else. The architecture is described in [ARCHITECTURE_DEFINITION.md](ARCHITECTURE_DEFINITION.md),
 the sentence conventions in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md).
@@ -110,7 +110,7 @@ any verdict. IDE-002 and IDE-005 are recorded here so that the D-Service starts 
 |---|---|---|---|---|
 | VER-001, VER-002 | load analysis by R1 to R9 before anything else | built | 0.2.0 | the rule chain is the second step of every audit trail (run) |
 | VER-003 | existence check against the corpus | built | 0.2.0 | `test_multi_entity.py::test_all_entities_evidenced_is_verified` |
-| VER-004 | extract the subjects and check them before allowing a predication | partly | 0.2.0 | every name the parser finds is looked up, including names in a removed comma clause (`test_second_entity_unknown_blocks`, `test_entity_in_a_subordinate_clause_is_checked`); a name the parser does not recognise is not looked up; a guessed subject is marked (`subject_guessed`, tested in `test_prose_constructions.py`) |
+| VER-004 | extract the subjects and check them before allowing a predication | partly | 0.2.0 | every name the parser finds is looked up, including names in a removed comma clause (`test_second_entity_unknown_blocks`, `test_entity_in_a_subordinate_clause_is_checked`); a name the parser does not recognise is not looked up; three shapes that deny a name and then presuppose it are allowed in the default mode without looking it up ([Known wrong allows](SENTENCE_CONVENTIONS.md#known-wrong-allows)); a guessed subject is marked (`subject_guessed`, tested in `test_prose_constructions.py`) |
 | VER-005, VER-006 | a third layer for identity (D1 to D4) | absent | open | the pipeline holds a placeholder D-Service that it never calls |
 | VER-007 | input, load analysis, existence check, identity, output | partly | 0.2.0 | every step except identity |
 | VER-008 | each step leaves an audit record citing its rule | built | 0.2.0 | audit steps cite the rule chain, the lookup and the decision rule (run, `--audit`) |
@@ -123,9 +123,9 @@ any verdict. IDE-002 and IDE-005 are recorded here so that the D-Service starts 
 |---|---|---|---|---|
 | REF-001 | refuse a conclusion that infers existence from predication alone | absent | later | "Since all unicorns have horns, unicorns must exist." is refused, but because its guessed subject is not in the corpus, not by this rule (run) |
 | REF-002 | refuse claims about things not verified in the corpus | built | 0.2.0 | `test_cli.py::test_check_exit_codes` ("Zarkonite is a rare mineral.", blocked) |
-| REF-003 | no properties for things that do not exist | built | 0.2.0 | "What is the mass of the Tooth Fairy?" is refused (run); "Sherlock Holmes is a detective." gives NOT_EXISTS (`test_check_exit_codes`) |
+| REF-003 | no properties for things that do not exist | partly | 0.2.0 | "What is the mass of the Tooth Fairy?" is refused (run); "Sherlock Holmes is a detective." gives NOT_EXISTS (`test_check_exit_codes`); but the default mode allows "Sherlock Holmes does not exist, but he is a famous detective." (run; strict mode gives NOT_EXISTS) |
 | REF-004 | a refusal cites the rule that was violated | partly | 0.2.0 | the message gives a refusal code and names the unverified names; the rule chain is in the audit trail, not in the message (run) |
-| REF-005 | no definite descriptions for things not verified | built | 0.2.0 | a sentence whose subject is a description is refused, either as a description or because the description is not in the corpus (run: "The mass of the Tooth Fairy is small.", "The King of France is bald."); V.E.R.A. generates no text |
+| REF-005 | no definite descriptions for things not verified | built | 0.2.0 | a sentence whose subject is a description is refused, either as a description (VERA-006) or because the description is not in the corpus (run: "The mass of the Tooth Fairy is small.", "The King of France is bald."); a corpus entry under the description's own words lets it through (run); V.E.R.A. generates no text |
 | REF-006 | offer a compliant rewording when refusing | absent | not planned | |
 | REF-007 | no strong identity without evidence for both names | contradicted | open | as IDE-002 |
 | REF-008 | log every refusal with its context | partly | 0.2.0 | the lookups of a refused check are logged with status, time and run identifier (run); the sentence and the verdict are not stored |
@@ -135,7 +135,7 @@ any verdict. IDE-002 and IDE-005 are recorded here so that the D-Service starts 
 | ID | Requirement (shortened) | Status | Scope | Evidence |
 |---|---|---|---|---|
 | LLM-001 to LLM-003, LLM-006 to LLM-008, LLM-010 | middleware that intercepts model output; Claude API as first target; model-agnostic; pause and verify; flag hallucinations; rules in the system prompt | absent | not planned | there is no model in or around the engine. The MCP server lets a model consult V.E.R.A. on its own initiative; that is not interception |
-| LLM-004 | read natural language into formulas | built | 0.2.0 | a table of sentence patterns, no model; the patterns follow [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md) |
+| LLM-004 | read natural language into formulas | built | 0.2.0 | a table of sentence patterns, no model; the patterns follow [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md), with the exceptions marked there |
 | LLM-005 | explain results in natural language | built | 0.2.0 | every result has a summary (run) |
 | LLM-009 | keep model abilities for tasks that need no existence check | n/a | n/a | no model integration |
 
@@ -166,7 +166,7 @@ any verdict. IDE-002 and IDE-005 are recorded here so that the D-Service starts 
 | UI-003 | answer, reasoning, confidence and sources | partly | 0.2.0 | a verdict rather than an answer, with rule chain, evidence basis, sources and the confidence of each lookup (`--json`) |
 | UI-004 | a verbose mode with the formula processing | built | 0.2.0 | `--audit` |
 | UI-005 | clear error messages that name the failure | partly | 0.2.0 | refusals name the names that could not be verified; the message for n-type sentences calls them "logically valid", which says more than "not existentially loaded" |
-| UI-006 | batch processing | absent | later | several words after `check` are read as one statement (run) |
+| UI-006 | batch processing | absent | later | everything after `check` is read as one statement; if it holds more than one sentence it is refused with VERA-008 (run) |
 | UI-007 | research team only, no public interface | superseded | n/a | the repository is public |
 
 ## 11. Non-functional
@@ -180,7 +180,7 @@ any verdict. IDE-002 and IDE-005 are recorded here so that the D-Service starts 
 | NFR-006 | code fit for open-source publication | not assessed | 0.2.0 | no agreed standard to test against |
 | NFR-007 | unit tests for every rule R1 to R9 | built | 0.2.0 | `test_krampitz.py` |
 | NFR-008 | documentation in English; German sources accepted | built | 0.2.0 | `docs/Preliminary/` holds the German source |
-| NFR-009 | architecture documents in TOGAF form | partly | 0.2.0 | this set, in draft |
+| NFR-009 | architecture documents in TOGAF form | partly | 0.2.0 | the set in `docs/`; the maintainer has signed all of it except this catalogue and the sentence conventions, which are drafts (status line of each document) |
 | NFR-010 | core reasoning without network access | built | 0.2.0 | no runtime dependencies; no network module is imported (only URL parsing in the importer) (run) |
 
 ## 12. Documentation and compliance
@@ -207,21 +207,24 @@ any verdict. IDE-002 and IDE-005 are recorded here so that the D-Service starts 
 | IMP-002 | a table import creates candidates only, never entities | 0.2.0 | `test_importers.py::test_table_candidates` |
 | MCP-001 | the MCP server offers five tools and changes no corpus entry | 0.2.0 | `mcp_server.py`; `test_mcp_server.py` (the server round trip is skipped when the MCP package is not installed) |
 | CLI-001 | exit 0 allowed, 1 blocked, 2 not evaluated | 0.2.0 | `test_cli.py::test_check_exit_codes` |
+| CLI-002 | on a console that is not UTF-8, the verdict, the exit code and valid JSON still come out | 0.2.0 | `test_cli.py::test_check_on_cp1252_console`, `test_check_json_on_cp1252_console` |
 | ERR-001 | a sentence that cannot be read is "not evaluated", never allowed | 0.2.0 | `test_check_exit_codes` ("???", exit 2) |
+| ONE-001 | one sentence per check: input with more than one sentence is refused with VERA-008 | 0.2.0 | `test_prose_constructions.py::test_several_sentences_refused`, `test_count_sentences` |
 | STR-001 | two readings: default mode follows the rules; strict mode also looks up the names in sentences that presuppose nothing | 0.2.0 | `test_multi_entity.py::test_n_type_is_not_checked_by_default`, `test_strict_mode_checks_n_type` |
-| NAM-001 | every name the parser finds is looked up, not only the subject, including names in a removed comma clause | 0.2.0 | `test_multi_entity.py::test_second_entity_unknown_blocks`, `test_second_entity_not_existing_blocks` |
-| REP-001 | in reported speech, the source and the reported subject are both checked | 0.2.0 | `test_multi_entity.py::test_reported_speech_checks_source_and_content` |
-| UNC-001 | names found but not checked are returned with the result | 0.2.0 | `unchecked_entity_candidates` (run) |
+| NAM-001 | in a sentence that presupposes existence, every name the parser finds is looked up, not only the subject; names in a removed comma clause are looked up in any sentence. Exception: the default mode does not look up a name that the sentence only denies | 0.2.0 | `test_multi_entity.py::test_second_entity_unknown_blocks`, `test_second_entity_not_existing_blocks`; `test_prose_constructions.py::test_removed_clause_names_checked_default`; "Zarkonite does not exist, but Aspirin is a drug." is allowed after looking up Aspirin only (run) |
+| REP-001 | in reported speech, the source and the reported subject are both checked. Not met in the default mode for a denial of existence reported by two named sources or by a plural source ([Known wrong allows](SENTENCE_CONVENTIONS.md#known-wrong-allows)) | 0.2.0 | `test_multi_entity.py::test_reported_speech_checks_source_and_content`, `test_prose_constructions.py::test_trailing_as_any_source_l49`; the exception by a run |
+| UNC-001 | names found but not checked are returned with the result, except the subject of a sentence that presupposes nothing: there the summary says that no verification was required | 0.2.0 | `unchecked_entity_candidates` (run: "Few minerals are found on Zarkonite." returns Zarkonite, "Sherlock Holmes does not exist." returns nothing) |
 | UNC-002 | a guessed subject is marked as guessed | 0.2.0 | `subject_guessed`, `test_prose_constructions.py` |
 | CNV-001 | the sentence forms the parser reads follow published conventions | 0.2.0 | [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md), with the forms where the engine and the convention still differ marked there |
+| CLM-001 | a claim extractor splits a text into claims and looks nothing up. Experimental: a first version, never scored on an unseen set, not joined to the check | 0.2.0 | `test_claim_extractor.py` |
 
 ## 14. Requirements for the 0.2.0 release itself
 
 | ID | Requirement | Status | Evidence |
 |---|---|---|---|
 | EVA-001 | measured figures are published in one place, each with its set, writer, engine version, date and limits | built | [EVALUATION.md](EVALUATION.md) |
-| EVA-002 | no public text states a guarantee the evaluation does not support | partly | a consistency pass over all public text comes before the release |
-| REL-001 | result fields and exit codes stay stable between tagged releases; changes are listed as breaking in the CHANGELOG | open | no release has been tagged yet |
+| EVA-002 | no public text states a guarantee the evaluation does not support | partly | a consistency pass over all public text was made for the release; it did not find that the CHANGELOG's statement that both source and subject are checked in "A, as X confirms" fails for the shapes named under REP-001 |
+| REL-001 | result fields and exit codes stay stable between tagged releases; changes are listed as breaking in the CHANGELOG | not assessed | 0.2.0 is the first tagged release, so there is no later one to compare it with |
 | REL-002 | codes in the engine mean what this catalogue says | partly | the engine labels the refusal of an unknown name "REF-001"; in this catalogue that case is REF-002, and REF-001 is the refusal of existence inferred from predication (run) |
 
 ## 15. Counts
@@ -229,3 +232,15 @@ any verdict. IDE-002 and IDE-005 are recorded here so that the D-Service starts 
 The January catalogue states 98 requirements; its tables hold 100 rows. Sections 1 to 12 above
 carry every January identifier. Of these, none is left without a status; one (NFR-006) is "not
 assessed", with the reason given.
+
+## 16. Changes from version 2.1
+
+Version 2.1 (24 December 2026) was a draft, never signed, and described the engine before the last
+changes made for the release. This version re-ran its evidence at the 0.2.0 release and:
+- lowers REF-003 from built to partly, and states the exception under VER-004, NAM-001 and REP-001:
+  three shapes that deny a name and then presuppose it are allowed in the default mode;
+- corrects UNC-001: the subject of a sentence that presupposes nothing is not listed as unchecked;
+- brings UI-006, NFR-009, EVA-002 and REL-001 up to the release;
+- adds CLI-002 (consoles that are not UTF-8), ONE-001 (one sentence per check) and CLM-001 (the
+  experimental claim extractor).
+All other statuses are unchanged.
