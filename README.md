@@ -278,5 +278,5 @@ The logic comes from: Wessel, H. (1992). "Existenz, Ununterscheidbarkeit, Identi
 *Wissenschaftliche Zeitschrift der Humboldt-Universität zu Berlin*. The loading rules R1 to R9
 are due to Wessel and K.-H. Krampitz.
 
-Maintained by Andreas Hamberger, andreas@thehambergerreport.com. Issues and contributions:
+Maintained by Andreas Hamberger, contact@thehambergerreport.com. Issues and contributions:
 <https://github.com/andreas-linux/vera/issues>; see [CONTRIBUTING](CONTRIBUTING.md).
