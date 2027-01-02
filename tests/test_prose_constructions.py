@@ -1588,11 +1588,178 @@ def test_trailing_as_reported_pipeline(c008_pipeline, strict):
     assert r.outcome is VerificationOutcome.NOT_EXISTS
 
 
+# L-45 with two or more sources, L-49 with a plural source or a plural verb
+# (V-195). In 0.2.0 each of these was allowed in default mode with the denied
+# name never looked up.
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("text", [
+    "Narnia does not exist, as Isaac Newton and Marie Curie confirm.",
+    "Narnia is not real, as Isaac Newton and Marie Curie report.",
+    "Narnia does not exist, as Isaac Newton, Marie Curie and the Royal Society confirm.",
+    "Narnia does not exist, as both Isaac Newton and Marie Curie point out.",
+    "Narnia does not exist, as Isaac Newton and Marie Curie both confirm.",
+    "There is no kingdom called Narnia, as Isaac Newton and the Royal Society make clear.",
+    "Narnia does not exist, as most handbooks confirm.",
+    "Narnia does not exist, as many handbooks report.",
+    "Narnia is not real, as the handbooks make clear.",
+    "Narnia does not exist, as handbooks state.",
+    "There is no kingdom called Narnia, as most handbooks confirm.",
+    "Narnia is not a real kingdom, as the Royal Society confirm.",
+    "Narnia exists only in fiction, as scholars in Wellington acknowledge.",
+    "Narnia does not exist, as they say.",
+])
+def test_plural_sources_denied_name_checked(c008_pipeline, text, strict):
+    r = c008_pipeline.run(text, strict=strict)
+    assert r.characteristic == "e" and r.outcome is VerificationOutcome.NOT_EXISTS
+    assert "narnia" in [x.entity_name.lower() for x in r.existence_results]
+
+
+def test_two_sources_are_two_subjects():
+    r, c = run("Zarkonite does not exist, as Isaac Newton and Marie Curie confirm.")
+    assert c == "e" and r.subjects == ["isaac newton", "marie curie", "zarkonite"]
+    assert str(r.formula) == "(Reports(isaac newton) ∧ (Reports(marie curie) ∧ ~E!(zarkonite)))"
+
+
+def test_unknown_source_among_two_is_checked(c008_pipeline):
+    r = c008_pipeline.run("Wellington is a city, as Isaac Newton and Gandalf confirm.")
+    assert r.outcome is VerificationOutcome.NOT_EXISTS
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("text", [
+    # Must NOT change: every name exists, and a source that is no name ("most
+    # handbooks") is a class term, so it is no reason to refuse.
+    "Wellington is a city, as Isaac Newton and Marie Curie confirm.",
+    "Wellington is a city, as most handbooks confirm.",
+    "Wellington is a city, as the handbooks make clear.",
+    "Wellington is a city, as scholars at the Royal Society note.",
+])
+def test_plural_sources_loaded_main_still_verified(c008_pipeline, text, strict):
+    assert c008_pipeline.run(text, strict=strict).outcome is VerificationOutcome.VERIFIED
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: "as" without a source and its verb ("report", "record"
+    # and "state" are also nouns), and a quantified clause that names nothing.
+    "Narnia does not exist, as stated in the annual report.",
+    "Narnia does not exist, as in the annual report.",
+    "Narnia does not exist, as a matter of public record.",
+    "Narnia does not exist, as a school or as an official record.",
+    "Narnia does not exist, as far as the records state.",
+    "Narnia does not exist, as in the museum's record.",
+    "All whales are mammals, as most handbooks confirm.",
+])
+def test_as_phrase_that_is_no_report_unchanged(c008_pipeline, text):
+    r, c = run(text)
+    assert c == "n" and "Reports" not in r.predicates
+    assert c008_pipeline.run(text).outcome is VerificationOutcome.NO_CHECK_REQUIRED
+
+
+def test_two_sources_in_the_past_tense_unchanged(c008_pipeline):
+    # Must NOT change: a past verb does not show whether "X and Y" is one name
+    # ("the Ministry of Trade and Industry confirmed"), so it stays one source.
+    r, _ = run("Narnia does not exist, as Isaac Newton and Marie Curie confirmed.")
+    assert r.subjects == ["isaac newton and marie curie", "narnia"]
+
+
+# L-48 (V-171, V-195, V-196): a denial followed by "but", "although" or
+# "though" and a clause about the denied name, by pronoun, possessive pronoun or
+# understood subject: ~E!(x) & B(x), e, x checked.
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("text", [
+    "Gandalf does not exist, but he is a famous wizard.",
+    "Narnia is not real, but it is a famous kingdom.",
+    "Narnia is not a real kingdom, but it has many visitors.",
+    "There is no kingdom called Narnia, but it has many visitors.",
+    "Narnia does not exist, but its map is large.",
+    "Narnia does not exist, but the novel has a map of it.",
+    "Gandalf does not exist, although he is a famous wizard.",
+    "Gandalf does not exist, though he is a famous wizard.",
+    "Gandalf does not exist, even though he is a famous wizard.",
+    "Gandalf does not exist although he is a famous wizard.",
+    "Gandalf does not exist, though his address is well known to readers.",
+    "Narnia does not exist, although the Royal Society uses its map as an illustration.",
+    "Narnia exists only in fiction, though it is a famous kingdom.",
+    "Narnia and Rivendell do not exist, although they are famous.",
+    "Narnia does not exist, though is often mentioned in novels.",
+    "Narnia does not exist, though often mentioned in novels.",
+    "Narnia does not exist, although famous.",
+    "Narnia does not exist, although most readers admire it.",
+])
+def test_denied_name_taken_up_again_is_checked(c008_pipeline, text, strict):
+    r = c008_pipeline.run(text, strict=strict)
+    assert r.characteristic == "e" and r.outcome is VerificationOutcome.NOT_EXISTS
+    assert r.unchecked_entity_candidates == []
+
+
+def test_denied_name_taken_up_again_formula():
+    r, c = run("Gandalf does not exist, although he is a famous wizard.")
+    assert c == "e" and r.subjects == ["gandalf"]
+    assert str(r.formula) == "(~E!(gandalf) ∧ HeIsAFamousWizard(gandalf))"
+
+
+@pytest.mark.parametrize("text", [
+    # The pronoun is not looked up as if it were a name: x is, and x exists.
+    "Wellington does not exist, but it is a famous city.",
+    "Wellington is not real, though its harbour is well known.",
+    "Wellington does not exist, although the Royal Society has a map of it.",
+])
+def test_denied_name_that_exists_is_not_refused(c008_pipeline, text):
+    r = c008_pipeline.run(text)
+    assert r.characteristic == "e" and r.outcome is VerificationOutcome.VERIFIED
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: no pronoun or understood subject for the denied name.
+    "Narnia does not exist, though Wellington has a school.",
+    "Narnia does not exist, although the Royal Society is old.",
+    "Narnia does not exist, but the novels are popular.",
+    "Narnia does not exist, although scholars in Wellington kept their notes.",
+    "Narnia does not exist, although it is raining.",
+    # Must NOT change: inside an embedded claim (V-171).
+    "Narnia does not exist, although many readers believe that it is real.",
+    "Narnia does not exist, although many readers believe it is real.",
+    "Narnia does not exist, although it is widely believed that Wellington is old.",
+    # Must NOT change: a generic, a negated quantifier or a conditional (V-171).
+    "Narnia does not exist, although readers admire it.",
+    "Narnia does not exist, although no map shows it.",
+    "Narnia does not exist, although if it existed it would be famous.",
+])
+def test_denial_without_back_reference_unchanged(c008_pipeline, text):
+    r = c008_pipeline.run(text)
+    assert r.characteristic == "n" and r.outcome is VerificationOutcome.NO_CHECK_REQUIRED
+
+
+@pytest.mark.parametrize("text", [
+    # Sentential negation has wide scope over the whole text (as for "A; B" and
+    # L-35), so the negation of an e-type sentence is n (R2). Strict mode blocks.
+    "It is not the case that Narnia does not exist, although it is famous.",
+    "It is not the case that Narnia does not exist, as most handbooks confirm.",
+])
+def test_plural_as_and_back_reference_under_negation(c008_pipeline, text):
+    r, c = run(text)
+    assert c == "n" and str(r.formula).startswith("~(")
+    assert run(text.replace("It is not the case that ", ""))[1] == "e"
+    assert c008_pipeline.run(text, strict=True).outcome is VerificationOutcome.NOT_EXISTS
+
+
+@pytest.mark.parametrize("text", [
+    # Must NOT change: inside a conditional the earlier reading is kept.
+    "If Narnia does not exist, although it is famous, Wellington is a city.",
+    "If Narnia does not exist but it is famous, then Wellington is a city.",
+])
+def test_back_reference_not_applied_inside_a_conditional(text):
+    r, _ = run(text)
+    assert not any("(L-48)" in w for w in r.warnings)
+
+
 # V-116, V-088: names in a clause removed to reach an n-type main clause are
 # still looked up ("Hogwarts does not exist, but Gandalf is a wizard" was
 # NO_CHECK_REQUIRED with Gandalf unchecked).
 @pytest.mark.parametrize("text,names", [
-    ("Narnia is not real, although the Royal Society has a map of it.", ["Royal Society"]),
+    # Was "... has a map of it."; "it" is Narnia, so that sentence is now e (L-48,
+    # V-196) and is tested below. This one has no pronoun for the denied name.
+    ("Narnia is not real, although the Royal Society has a map of Wellington.", ["Royal Society", "Wellington"]),
     ("Hogwarts does not exist, though Wellington has a school.", ["Wellington"]),
 ])
 def test_removed_clause_names_recorded(text, names):
@@ -1600,12 +1767,14 @@ def test_removed_clause_names_recorded(text, names):
     assert c == "n" and r.removed_clause_names == names
 
 
-@pytest.mark.parametrize("text,outcome", [
-    ("Narnia is not real, although the Royal Society has a map of it.", "NO_CHECK_REQUIRED"),
+@pytest.mark.parametrize("text,loading,outcome", [
+    # V-196: "it" stands for Narnia, so this is ~E!(x) & B(x), e, Narnia checked.
+    ("Narnia is not real, although the Royal Society has a map of it.", "e", "NOT_EXISTS"),
+    ("Narnia is not real, although the Royal Society has a map of Wellington.", "n", "NO_CHECK_REQUIRED"),
 ])
-def test_removed_clause_names_checked_default(c008_pipeline, text, outcome):
+def test_removed_clause_names_checked_default(c008_pipeline, text, loading, outcome):
     r = c008_pipeline.run(text)
-    assert r.characteristic == "n" and r.outcome.name == outcome
+    assert r.characteristic == loading and r.outcome.name == outcome
     assert r.unchecked_entity_candidates == []
 
 
@@ -1685,7 +1854,8 @@ def test_but_under_sentential_negation_keeps_wide_scope():
 @pytest.mark.parametrize("text", [
     # Must NOT change: no "but", so the trailing clause route is unchanged.
     "Hogwarts does not exist, despite the popularity of the novels.",
-    "Narnia is not real, although the Royal Society has a map of it.",
+    # Was "... has a map of it.", e since V-196 (L-48).
+    "Narnia is not real, although the Royal Society has a map of Wellington.",
 ])
 def test_but_rule_not_applied_without_but(text):
     r, c = run(text)

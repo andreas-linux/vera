@@ -767,6 +767,13 @@ class FormulaParser:
             result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
             return result
 
+        # "X does not exist, but / although / though B" where B speaks of X
+        # again by a pronoun or an understood subject (ruling L-48, V-171,
+        # V-196): ~E!(x) & B(x), e by R5, x checked.
+        back = self._parse_denial_then_back_reference(cased_text, original)
+        if back is not None:
+            return back
+
         # "Only X is P", "Only X V-s ..." (ruling L-16 as revised, V-121):
         # P(x) & Ay(P(y) > y = x), loaded by R5, X checked. "Only" was read as
         # part of the name ("only socrates") and refused. The rest is parsed
@@ -831,6 +838,25 @@ class FormulaParser:
                     f"'according to' clause moved to the front to parse the sentence "
                     f"as reported speech: '{fronted}'."
                 )
+                result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
+                result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
+                return result
+
+        # "A, as X and Y confirm", "A, as most handbooks confirm" (rulings
+        # L-45 and L-49): reported speech with a plural reporting verb.
+        plural = self._front_as_reported_plural(cased_text)
+        if plural is not None:
+            fronted_plural, class_sources = plural
+            result = self.parse(fronted_plural)
+            if result.status != ParseStatus.FAILED:
+                result.original_text = original
+                result.warnings.append(
+                    f"Reported speech rewritten as '{fronted_plural}' to parse the sentence (L-45, L-49).")
+                # A source that is not a name ("most handbooks", "scholars at
+                # CERN") is a class term, not an entity. It stays in the
+                # formula, which it loads, and is not looked up. Names inside
+                # it are entity candidates.
+                result.subjects = [s for s in result.subjects if s not in class_sources]
                 result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
                 result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
                 return result
@@ -1092,6 +1118,260 @@ class FormulaParser:
                 finite = f"{'did' if past else ('do' if plural else 'does')} {verb}"
             return f"According to {source}, {subject} {finite} {rest}".strip()
         return None
+
+    # True while a part of a conditional, "unless", "either ... or" or "if and
+    # only if" is parsed. The two rules below were made for asserted clauses;
+    # no ruling takes up a reported or repeated denial inside one of these, so
+    # there the earlier reading is kept. Sentential negation is not in this
+    # list: it has wide scope, ~(A & B), as for "A; B" and L-35, so a sentence
+    # and its negation always differ in loading (R2).
+    _unasserted: bool = False
+
+    def _parse_unasserted(self, text: str) -> 'ParseResult':
+        """parse() for a part of a conditional, disjunction or biconditional."""
+        before, self._unasserted = self._unasserted, True
+        try:
+            return self.parse(text)
+        finally:
+            self._unasserted = before
+
+    # --- Plural reporting verbs in "A, as X ..." (L-45, L-49; V-195) -------
+    # The verb list of _AS_TRAILING holds only singular and past forms, so "as
+    # Socrates and Aristotle confirm" was split at "and" into two conjuncts
+    # and "as most handbooks confirm" was cut off as a trailing clause; in
+    # both the denial "Zarkonite does not exist" stayed unloaded and
+    # Zarkonite was never looked up (false allows in 0.2.0).
+    # The first group are verbs only; the second are also nouns ("as in the
+    # annual report"), so they need a source that can be their subject.
+    _AS_PLURAL_VERBS = (r"confirm|say|observe|explain|argue|write|acknowledge|point\s+out|"
+                        r"make\s+clear|make\s+plain")
+    _AS_PLURAL_NOUN_VERBS = r"note|state|report|record|claim|mention|remark"
+    _AS_TRAILING_PLURAL = re.compile(
+        r"^(?!as\b)([^,]+),\s+as\s+(.+?)\s+(?:(?:" + _AS_PLURAL_VERBS + r")|(" + _AS_PLURAL_NOUN_VERBS + r"))$",
+        re.IGNORECASE)
+    # First words that show the "as" phrase is not "source + verb": a
+    # preposition, a participle ("as stated in the report"), "as far as".
+    _AS_NOT_A_SOURCE = {
+        "in", "on", "at", "by", "per", "of", "with", "for", "from", "to", "under", "part", "far",
+        "long", "soon", "much", "well", "often", "if", "though", "such", "is", "are", "was", "were",
+        "shown", "given", "seen", "set", "found", "written", "known", "stated", "noted", "reported",
+        "recorded", "claimed", "mentioned", "described", "listed", "explained", "confirmed",
+    }
+    # Last words of the source that make a following "report", "record" ... a noun.
+    _BEFORE_A_NOUN = {
+        "a", "an", "the", "this", "that", "its", "his", "her", "their", "our", "my", "your",
+        "of", "in", "on", "at", "by", "per", "from", "for", "with", "to", "and", "or", "no", "any",
+        "every", "each",
+    }
+
+    def _front_as_reported_plural(self, cased: str) -> Optional[Tuple[str, List[str]]]:
+        """
+        'A, as X and Y confirm' -> 'According to X, according to Y, A' and
+        'A, as most handbooks confirm' -> 'According to most handbooks, A'
+        (L-45, L-49). Returns (rewritten sentence, sources that are not
+        names), or None when the form does not apply. Each source is a noun
+        phrase under the same test as the singular form.
+        """
+        if self._unasserted or self._OUTER_NEGATION_OPENER.match(cased):
+            return None
+        m = self._AS_TRAILING_PLURAL.match(cased)
+        if not m:
+            return None
+        main, source, noun_verb = m.group(1).strip(), m.group(2).strip(), m.group(3)
+        # "both X and Y confirm", "X and Y both confirm"
+        source = re.sub(r"^both\s+", "", source, flags=re.IGNORECASE)
+        source = re.sub(r"\s+(?:both|all|also|now)$", "", source, flags=re.IGNORECASE)
+        parts = [p for p in re.split(r"\s*,\s*(?:and\s+)?|\s+and\s+", source) if p]
+        if not parts or parts[0].split()[0].lower() in self._AS_NOT_A_SOURCE:
+            return None
+        if noun_verb:
+            last = parts[-1].split()[-1].lower()
+            if last in self._BEFORE_A_NOUN or re.search(r"['’]s$", last):
+                return None
+            # "as an official record": a singular indefinite does not take
+            # the plural verb; "a few", "a number of" do.
+            if any(re.match(r"^an?\s+(?!few\b|number\s+of\b|majority\s+of\b)", p, re.IGNORECASE) for p in parts):
+                return None
+        if not all(self._as_source_ok(p) for p in parts):
+            return None
+        # "All whales are mammals, as most handbooks confirm": a quantified
+        # clause in a sentence that names nothing. There is no name to look
+        # up, so the reading stays as it was.
+        if not self._name_runs(cased) and self.parse(main).statement_type.name.startswith(
+                ("UNIVERSAL", "PARTICULAR")):
+            return None
+        class_sources = [self._to_subject_name(p.lower()) for p in parts if not self._is_named_phrase(p.split())]
+        openers = ", ".join([f"According to {parts[0]}"] + [f"according to {p}" for p in parts[1:]])
+        return f"{openers}, {main}", class_sources
+
+    # --- A denial followed by a clause about the denied name (L-48) --------
+    _DENIAL_THEN = re.compile(r"^([^;:]+?),?\s+(but|(?:even\s+)?(?:although|though))\s+([^;:]+)$", re.IGNORECASE)
+    _BACK_SUBJECT = re.compile(r"^(?:he|she|it|they)\b(?!['’])", re.IGNORECASE)
+    _BACK_POSSESSIVE = re.compile(r"^(?:his|her|its|their)\b", re.IGNORECASE)
+    _BACK_INSIDE = re.compile(r"\b(?:he|she|it|him|her|his|its)\b", re.IGNORECASE)
+    _BACK_INSIDE_PLURAL = re.compile(r"\b(?:they|them|their)\b", re.IGNORECASE)
+    # Words that take an embedded claim. A pronoun inside that claim does not
+    # load the denied name (V-171: "makes no claim that it does").
+    _CLAIM_WORD = (
+        r"(?:claim|believe|think|say|state|report|suppose|insist|maintain|argue|suggest|imagine|hope|"
+        r"pretend|assume|deny|doubt|feel|agree|swear|note|assert|confirm|announce|dream|fancy|fear|"
+        r"suspect|know|hold|write|wish)(?:s|d|ed)?"
+        r"|believes|denie[sd]|thought|said|held|knew|known|felt|wrote|written|swore|belief|idea|theory|"
+        r"rumour|view|suggestion|evidence|assertion|sign|proof|sure|certain|clear|true|false|possible|"
+        r"likely|obvious|convinced|aware")
+    _FINITE_AUX = (r"(?:is|are|was|were|has|have|had|does|do|did|will|would|can|could|may|might|must|"
+                   r"exists?|existed|lives?|lived)")
+    _EMBEDDED_CLAIM = re.compile(
+        r"\b(?:" + _CLAIM_WORD + r")\s+(?:(?:that|whether|if)\b"
+        r"|(?:he|she|it|they)\s+(?:\w+ly\s+)?" + _FINITE_AUX + r"\b"
+        r"|(?:his|her|its|their)\s+(?:[\w-]+\s+){1,3}?" + _FINITE_AUX + r"\b).*$", re.IGNORECASE)
+    # "it is widely believed that ...", "it is raining": "it" stands for nothing.
+    _EXPLETIVE_IT = re.compile(
+        r"^it\s+(?:(?:is|was|has\s+been|may\s+be|might\s+be|could\s+be|seems|appears|remains|happens)\b"
+        r"(?:\s+[\w-]+){0,4}?\s+(?:that|whether)\b|(?:is|was)\s+(?:raining|snowing)\b)", re.IGNORECASE)
+    # Words that open a noun phrase, so a clause that starts with any other
+    # lower-case word and a plural noun has a bare-plural subject (L-21).
+    _NP_OPENERS = {
+        "the", "a", "an", "this", "that", "these", "those", "his", "her", "its", "their", "our", "my",
+        "your", "most", "many", "several", "some", "two", "three", "four", "five", "six", "seven",
+        "eight", "nine", "ten", "eleven", "twelve", "both", "each", "one", "there", "almost", "nearly",
+        "exactly", "at",
+    }
+    _BACK_ADVERBS = {"also", "still", "often", "now", "once", "long", "later", "sometimes", "always"}
+    _UNDERSTOOD_FINITE = {"is", "was", "has", "had", "appears", "appeared", "remains", "remained",
+                          "features", "featured", "are", "were", "have", "does", "did"}
+
+    @staticmethod
+    def _is_pure_denial(formula: Optional[Formula]) -> bool:
+        """~E!(x), or a conjunction of nothing but such denials."""
+        if isinstance(formula, Conjunction):
+            return FormulaParser._is_pure_denial(formula.left) and FormulaParser._is_pure_denial(formula.right)
+        return (isinstance(formula, Negation) and isinstance(formula.operand, Predicate)
+                and formula.operand.name == "E!")
+
+    def _understood_subject(self, clause: str) -> bool:
+        """
+        Whether the clause after 'although' / 'though' / 'but' has no subject
+        of its own: 'is often mentioned in novels', 'widely cited', 'famous',
+        'popular with readers'. Anything less clear is not taken.
+        """
+        words = clause.split()
+        while len(words) > 1 and (words[0].lower() in self._BACK_ADVERBS
+                                  or (words[0].islower() and words[0].endswith("ly"))):
+            words = words[1:]
+        first = words[0]
+        if not first.islower():
+            return False
+        if first in self._UNDERSTOOD_FINITE:
+            return len(words) > 1
+        if any(w.lower() in _AUXILIARIES or w.lower() in self._IRREGULAR_PAST for w in words[1:]):
+            return False
+        nexts = {"in", "on", "at", "by", "with", "among", "to", "from", "for", "as", "and", "throughout"}
+        if len(words) > 1 and words[1].lower() not in nexts:
+            return False
+        if re.fullmatch(self._PARTICIPLE, first):
+            return True
+        return (first not in self._NP_OPENERS | self._CANDIDATE_STOPWORDS | nexts
+                and first not in {"only", "not", "never"} and (not first.endswith("s") or first.endswith("ous")))
+
+    def _parse_denial_then_back_reference(self, cased: str, original: str) -> Optional['ParseResult']:
+        """
+        'X does not exist, but / although / though B' with B about X again
+        (ruling L-48; V-171, V-196): ~E!(x) & B(x), loaded by R5, x checked.
+
+        Before this, B was cut off as a trailing clause whenever it opened
+        with a pronoun or stood after 'although' or 'though', and the
+        sentence stayed a bare ~E!(x), n, with x never looked up (false
+        allows in 0.2.0). Applied only when A is nothing but a denial of
+        existence and B refers back to the denied name: by a personal or
+        possessive pronoun, or by having no subject of its own. None, and the
+        sentence is read as before, when
+          - B has no such reference ("though Wellington has a school");
+          - the pronoun stands inside an embedded claim ("claims that it
+            does"), or B is a generic or otherwise not loaded (V-171);
+          - the pronoun is 'it' without reference ("it is believed that").
+        """
+        if (self._unasserted or self._OUTER_NEGATION_OPENER.match(cased)
+                or self._CONDITIONAL_OPENER.match(cased)):
+            return None
+        m = self._DENIAL_THEN.match(cased)
+        if not m:
+            return None
+        main, clause = m.group(1).strip(), m.group(3).strip()
+        if self._CONDITIONAL_OPENER.match(clause):
+            return None      # "but if it existed, ...", "but no map ...": n (R6, L-8)
+        left = self.parse(main)
+        if left.status == ParseStatus.FAILED or not left.subjects or not self._is_pure_denial(left.formula):
+            return None
+        denied = list(left.subjects)
+
+        asserted = self._EMBEDDED_CLAIM.sub("", clause)
+        if self._EXPLETIVE_IT.match(clause):
+            return None
+        own_subject = False      # B has a subject other than the denied name
+        rest = None              # B after a pronoun that is its subject
+        pronoun = self._BACK_SUBJECT.match(clause) or self._BACK_POSSESSIVE.match(clause)
+        if pronoun:
+            rest = clause[pronoun.end():].strip()
+            possessive = self._BACK_POSSESSIVE.match(clause) is not None
+        elif self._understood_subject(clause):
+            rest, possessive = clause, False
+        elif self._BACK_INSIDE.search(asserted):
+            own_subject = True
+        else:
+            inside = self._BACK_INSIDE_PLURAL.search(asserted)
+            # "chemists kept their notes": a plural inside B is the nearer
+            # antecedent of "they" when only one name is denied.
+            if not inside or (len(denied) == 1 and re.search(
+                    r"\b\w{2,}(?<!s)s\b", asserted[:inside.start()])):
+                return None
+            own_subject = True
+        if rest is not None and not rest:
+            return None
+
+        # Read B with the denied name in place of the pronoun, to see
+        # whether it is loaded.
+        if own_subject:
+            words = clause.split()
+            if words[0].islower() and words[0] not in self._NP_OPENERS and any(
+                    re.search(r"[^s]s$", w) for w in words[:3]):
+                return None      # bare-plural subject: a generic, n (L-21, L-8)
+            right = self.parse(clause)
+        else:
+            names = []
+            for name in denied:
+                found = re.search(re.escape(name), main, re.IGNORECASE)
+                names.append(found.group(0) if found else name)
+            subject = " and ".join(names) + ("'s" if possessive else "")
+            right = self.parse(f"{subject} {rest}")
+        if (right.formula is not None
+                and KrampitzAnalyzer().analyze(right.formula).characteristic == Characteristic.N):
+            return None
+
+        # B(x): the clause as one predicate of the denied name, together with
+        # its own subjects where it has any (class terms are not subjects).
+        subjects = list(denied)
+        if own_subject:
+            subjects += [s for s in right.subjects if s not in right.predicates
+                         and s not in denied and not self._BACK_INSIDE.fullmatch(s)]
+        predicate = self._to_predicate_name(re.sub(r"[,.]", "", clause))
+        result = ParseResult(
+            status=ParseStatus.PARTIAL,
+            formula=Conjunction(left.formula, Predicate(predicate, subjects)),
+            statement_type=StatementType.CONJUNCTION,
+            original_text=original,
+            subjects=subjects,
+            predicates=["E!", predicate],
+            confidence=round(left.confidence * 0.85, 4),
+            warnings=list(left.warnings) + [
+                f"'{clause}' read as a predication on the denied name {denied} (L-48); "
+                f"only its names are verified, not what it says."],
+            subject_guessed=left.subject_guessed or (own_subject and right.subject_guessed),
+            removed_clause_names=list(left.removed_clause_names),
+        )
+        result.entity_candidates = self._detect_entity_candidates(original, result.subjects)
+        result.descriptive_subjects = self._flag_descriptive_subjects(original, result.subjects)
+        return result
 
     def _reduce_uncommaed(self, cased: str) -> Optional[Tuple[str, str]]:
         """
@@ -1827,8 +2107,8 @@ class FormulaParser:
         consequent_text = self._g(match, 2).strip()
         
         # Recursively parse sub-statements
-        ant_result = self.parse(antecedent_text)
-        cons_result = self.parse(consequent_text)
+        ant_result = self._parse_unasserted(antecedent_text)
+        cons_result = self._parse_unasserted(consequent_text)
         
         warnings = []
         
@@ -2334,8 +2614,8 @@ class FormulaParser:
     def _build_conditional(self, antecedent_text: str, consequent_text: str,
                            original: str, stmt_type: StatementType) -> 'ParseResult':
         """A > B from two clause texts, each parsed on its own (R6)."""
-        ant = self.parse(antecedent_text)
-        cons = self.parse(consequent_text)
+        ant = self._parse_unasserted(antecedent_text)
+        cons = self._parse_unasserted(consequent_text)
         if ant.formula is None or cons.formula is None:
             return self._no_match(original)
         warnings = list(ant.warnings) + list(cons.warnings)
@@ -2426,7 +2706,7 @@ class FormulaParser:
                       stmt_type: StatementType, consequent_initial: bool) -> 'ParseResult':
         """~Q > P (L-23); P quantified when its subject is a bare plural (L-33)."""
         plural = self._bare_plural_clause(consequent, consequent_initial)
-        cond = self.parse(condition)
+        cond = self._parse_unasserted(condition)
         if cond.formula is None:
             return self._no_match(original)
         if plural is not None:
@@ -2441,7 +2721,7 @@ class FormulaParser:
             cons_status = ParseStatus.SUCCESS
             cons_conf, cons_guess = 0.8, False
         else:
-            cons = self.parse(consequent)
+            cons = self._parse_unasserted(consequent)
             if cons.formula is None:
                 return self._no_match(original)
             cons_formula, cons_subjects = cons.formula, list(cons.subjects)
@@ -2717,11 +2997,11 @@ class FormulaParser:
         left_text = self._g(match, 1).strip()
         right_text = self._g(match, 2).strip()
         
-        left_result = self.parse(left_text)
-        right_result = self.parse(right_text)
-        
+        left_result = self._parse_unasserted(left_text)
+        right_result = self._parse_unasserted(right_text)
+
         warnings = []
-        
+
         if left_result.status == ParseStatus.FAILED:
             left_formula = Predicate(self._to_predicate_name(left_text), [self._fresh_var()])
             warnings.append(f"Could not parse left disjunct '{left_text}'")
@@ -2777,7 +3057,7 @@ class FormulaParser:
                               stmt_type: StatementType) -> ParseResult:
         """Extract: 'P if and only if Q' → P ≡ Q (R7)."""
         left_text, right_text = self._g(match, 1).strip(), self._g(match, 2).strip()
-        left, right = self.parse(left_text), self.parse(right_text)
+        left, right = self._parse_unasserted(left_text), self._parse_unasserted(right_text)
         warnings = list(left.warnings) + list(right.warnings)
         if left.formula is None or right.formula is None:
             warnings.append("Could not parse one side of the biconditional")
