@@ -2130,8 +2130,8 @@ class FormulaParser:
         formula = Implication(ant_formula, cons_formula)
         
         # Collect all subjects
-        subjects = list(set(ant_result.subjects + cons_result.subjects))
-        predicates = list(set(ant_result.predicates + cons_result.predicates))
+        subjects = list(dict.fromkeys(ant_result.subjects + cons_result.subjects))
+        predicates = list(dict.fromkeys(ant_result.predicates + cons_result.predicates))
         
         confidence = min(ant_result.confidence, cons_result.confidence) * 0.9
         
@@ -2934,8 +2934,8 @@ class FormulaParser:
         
         formula = Conjunction(left_formula, right_formula)
         
-        subjects = list(set(left_result.subjects + right_result.subjects))
-        predicates = list(set(left_result.predicates + right_result.predicates))
+        subjects = list(dict.fromkeys(left_result.subjects + right_result.subjects))
+        predicates = list(dict.fromkeys(left_result.predicates + right_result.predicates))
         
         return ParseResult(
             status=ParseStatus.SUCCESS if not warnings else ParseStatus.PARTIAL,
@@ -3016,8 +3016,8 @@ class FormulaParser:
         
         formula = Disjunction(left_formula, right_formula)
         
-        subjects = list(set(left_result.subjects + right_result.subjects))
-        predicates = list(set(left_result.predicates + right_result.predicates))
+        subjects = list(dict.fromkeys(left_result.subjects + right_result.subjects))
+        predicates = list(dict.fromkeys(left_result.predicates + right_result.predicates))
         
         return ParseResult(
             status=ParseStatus.SUCCESS if not warnings else ParseStatus.PARTIAL,
