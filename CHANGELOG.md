@@ -185,6 +185,26 @@ things.
 
 ### Known limits in 0.2.0
 - It checks existence, not truth: "Aspirin is a planet." is allowed when the corpus has Aspirin.
+- **Wrong allows in the default mode** (found after the release, added here on 3 January 2027). Some
+  sentences first deny that a thing exists and then presuppose it, or report the denial. The denied
+  name should be looked up, as the entries above say, but in these shapes the default mode allows the
+  sentence without doing so:
+  - two named sources: "Zarkonite does not exist, as Socrates and Aristotle confirm."
+  - a plural source: "Zarkonite does not exist, as most handbooks confirm."
+  - "but" and a pronoun: "Sherlock Holmes does not exist, but he is a famous detective."
+  - "although" or "though" and a pronoun, possessives included: "Sherlock Holmes does not exist,
+    although he is a famous detective.", "Sherlock Holmes does not exist, although his address is
+    well known."
+
+  **Until 0.2.1, use `vera check --strict`** (`strict=True` in Python, `strict` in the MCP tool) on
+  text that may hold such sentences: it blocks every example above. A fix for these four shapes is
+  planned for 0.2.1. Similar sentences with "yet", "while" or "however", or with "show" in place of
+  "confirm", are also allowed in the default mode and blocked in strict mode. How they should be read
+  is not settled, so 0.2.1 may still allow them.
+- **A gap in strict mode** (added on 3 January 2027). After a denial of existence, "but" followed by a
+  clause that presupposes nothing leaves the denied name without a lookup in strict mode too:
+  "Sherlock Holmes does not exist, but no map shows him." is allowed in both modes. With "and" or
+  "although" in place of "but", strict mode blocks it.
 - Many bare plural generics ("Birds fly.") are refused, although they presuppose no existence.
 - A name written in lower case outside the subject is not looked up ("Aspirin is more effective
   than zarkonite." is allowed on Aspirin alone).

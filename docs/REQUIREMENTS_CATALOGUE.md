@@ -1,6 +1,8 @@
 # V.E.R.A. Requirements Catalogue
 
-Version 2.2 | 31 December 2026 | Engine: the 0.2.0 release (commit 42cbde2) | Status: draft (not signed)
+Version 2.2 | 31 December 2026 | Engine: the 0.2.0 release (commit 42cbde2) | Status: signed by the
+maintainer on 2 January 2027. Section 17 and the evidence of NFR-009 were changed on 3 January 2027 and are
+not yet signed.
 
 This catalogue lists what V.E.R.A. was asked to do and where each request stands in 0.2.0. It
 starts from the January 2026 business requirements catalogue (version 1.0, kept for the record in
@@ -180,7 +182,7 @@ any verdict. IDE-002 and IDE-005 are recorded here so that the D-Service starts 
 | NFR-006 | code fit for open-source publication | not assessed | 0.2.0 | no agreed standard to test against |
 | NFR-007 | unit tests for every rule R1 to R9 | built | 0.2.0 | `test_krampitz.py` |
 | NFR-008 | documentation in English; German sources accepted | built | 0.2.0 | `docs/Preliminary/` holds the German source |
-| NFR-009 | architecture documents in TOGAF form | partly | 0.2.0 | the set in `docs/`; the maintainer has signed all of it except this catalogue and the sentence conventions, which are drafts (status line of each document) |
+| NFR-009 | architecture documents in TOGAF form | partly | 0.2.0 | the set in `docs/`; the maintainer has signed all of it, the sentence conventions in version 1.1; their version 1.2 and the corrections of 3 January 2027 are not yet signed (status line of each document) |
 | NFR-010 | core reasoning without network access | built | 0.2.0 | no runtime dependencies; no network module is imported (only URL parsing in the importer) (run) |
 
 ## 12. Documentation and compliance
@@ -244,3 +246,15 @@ changes made for the release. This version re-ran its evidence at the 0.2.0 rele
 - adds CLI-002 (consoles that are not UTF-8), ONE-001 (one sentence per check) and CLM-001 (the
   experimental claim extractor).
 All other statuses are unchanged.
+
+## 17. Notes after signature (3 January 2027, not yet signed)
+
+Both notes are about the 0.2.0 release and were checked by a run. No status is changed.
+- **VER-004, REF-003 and section 16.** They count three shapes that deny a name and then presuppose it.
+  There is a fourth: "although" or "though" with a pronoun, as in "Sherlock Holmes does not exist,
+  although he is a famous detective." The maintainer has since settled that it is read like "but".
+- **VER-009 and STR-001.** Strict mode does not look up every name in one shape: a denial of existence,
+  then "but" and a clause that presupposes nothing. "Sherlock Holmes does not exist, but no map shows
+  him." is allowed in both modes.
+
+Both are described in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md#known-wrong-allows).

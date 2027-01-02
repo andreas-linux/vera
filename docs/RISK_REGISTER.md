@@ -1,7 +1,8 @@
 # V.E.R.A. Risk Register
 
 Version 2.3 | 24 December 2026 | Status: signed by the maintainer on 25 December 2026. Section 6, added on
-25 December 2026 at the release candidate, was signed the same day.
+25 December 2026 at the release candidate, was signed the same day. The evidence of R-16 was corrected
+on 3 January 2027 (section 7); the correction is not yet signed.
 
 This register lists the risks to the 0.2.0 release and to the claims made about it: what could go
 wrong, how likely it is, how much it would matter, what we do about it and who owns it. It replaces
@@ -57,7 +58,7 @@ development work, and the maintainer decides whether it is accepted.
 | R-03 | The test sentences and their labels share the blind spots of the model family that wrote them | 4 | 4 | 16 | 16 | The test sentences, their labels and the fixes all come from models of one family ([EVALUATION.md](EVALUATION.md), limitations; G-26). Labels are derived from formalisations by rule, and checks that need no labels run on every set. The instructions for a set from a model of another family are drafted; the set itself has not yet been written | a set written by a model from another family is scored once before the release; until then "not yet run" | maintainer |
 | R-04 | Fixes are tuned to the sets they were developed on | 4 | 4 | 16 | 16 | Each round of fixes is scored once on sentences written after it, and [EVALUATION.md](EVALUATION.md) publishes the measures for every set, so tuning shows as a difference between the sets a fix was developed on and the next unseen one; the promised list moves between sets (R-21) | unchanged: every round is scored on unseen text; fixes are made by construction for a form, never for a single sentence | assistant builds, maintainer gates |
 | R-10 | The German logic is turned into code wrongly | 2 | 3 | 6 | 6 | Agreement with labels derived by rule checks the code against the rules, not the rules against the sources. Only the 1992 sources are in `docs/Preliminary/` (listing) | the sentence conventions are published in [SENTENCE_CONVENTIONS.md](SENTENCE_CONVENTIONS.md) so readers can check the reading | maintainer |
-| R-16 | Results differ between processes because an unordered set is turned into a list | 2 | 2 | 4 | 4 | `formula_parser.py` lines 1739, 1740, 2485, 2486, 2525 and 2526; no test sets a hash seed (search of `tests/`); no difference was seen across six hash seeds on three sentences (G-23) | small fix with a test | assistant builds, maintainer gates |
+| R-16 | Results differ between processes because an unordered set is turned into a list | 2 | 2 | 4 | 4 | `formula_parser.py` lines 1739, 1740, 2485, 2486, 2525 and 2526; no test sets a hash seed (search of `tests/`). It does happen: a check in separate processes saw the order of the subjects change, and the summary and audit trail with it; the verdict and the loading were the same in every process (G-23) | a small fix with a test, planned for 0.2.1 | assistant builds, maintainer gates |
 
 ### 2.4 Project
 
@@ -117,3 +118,11 @@ test or by the evaluation record.
   at the release.
 - **R-23.** The release candidate is the commit the outside-model set was scored on. A change to the
   engine before the tag would move the release away from that commit.
+
+## 7. Correction after signature (3 January 2027, not yet signed)
+
+- **R-16.** The evidence said that no difference was seen between processes on three sentences. Two of
+  those sentences have only one subject, so they could not show one. A larger check at the 0.2.0 release
+  saw the order of the subjects change between processes, while the verdict and the loading did not
+  ([EVALUATION.md](EVALUATION.md), "Determinism across processes"). The scores are not changed here; a
+  new score is the maintainer's.

@@ -1,7 +1,7 @@
 # V.E.R.A. sentence conventions
 
-Version 1.1 | 31 December 2026 | Engine: the 0.2.0 release (commit 42cbde2) | Status: draft (not signed).
-Appendix to the [Architecture Definition](ARCHITECTURE_DEFINITION.md).
+Version 1.2 | 3 January 2027 | Engine: the 0.2.0 release (commit 42cbde2) | Status: draft (not signed).
+Version 1.1 was signed by the maintainer on 2 January 2027. Appendix to the [Architecture Definition](ARCHITECTURE_DEFINITION.md).
 
 ## What this is
 Wessel's rules R1 to R9 say which formulas presuppose existence. They do not say how an English
@@ -17,7 +17,8 @@ every sentence of that form correctly.
 
 Notation: E!(x) is "x exists"; e means the sentence presupposes the existence of what it names and
 those names are looked up; n means it does not. "Default" and "strict" are the two modes of the
-engine. In strict mode every name found is looked up, whatever the loading.
+engine. In strict mode every name found is looked up, whatever the loading; the one exception we know of
+is described under [Known wrong allows](#known-wrong-allows).
 
 ## Check against the engine
 For each convention at least one example sentence was run in both modes at the 0.2.0 release, on the
@@ -30,7 +31,7 @@ instead. This checks a few examples per form: it says nothing about how often th
 correctly in other wordings. The scripts and their output are kept with the project's working files.
 
 The rows marked **no** are of two kinds. Most are refusals: the engine blocks a sentence it need not
-block. Three rows (L-45, L-48 and L-49) are wrong allows in the default mode; they are collected under
+block. Four rows (one each for L-45 and L-49, two for L-48) are wrong allows in the default mode; they are collected under
 [Known wrong allows](#known-wrong-allows).
 
 ## Negation, time and change
@@ -60,8 +61,9 @@ because "April 500" is not in the corpus.
 | L-42 | "X is not a real N", whatever the noun | denial of existence, as L-10 | n | Zarkonite is not a real mineral. | NO_CHECK_REQUIRED / REFUSAL | yes |
 | L-43 | "There is no X in / on Y" with a named X | denial of existence, as L-19 | n | There is no Zarkonite in Athens. | NO_CHECK_REQUIRED / REFUSAL | yes |
 | L-27 | "X exists on no map" | E!(x) & ¬P(x) | e | Zarkonite exists on no map. | REFUSAL / REFUSAL | yes |
-| L-48 | a denial followed by a predication on the denied name, by pronoun or understood subject ("X does not exist, and he ...") | ¬E!(x) & P(x); X is looked up. A pronoun inside a reported claim or a generic stays n | e | Sherlock Holmes does not exist, and he is a detective. | NOT_EXISTS / NOT_EXISTS | yes with "and" |
+| L-48 | a denial followed by a predication on the denied name, by pronoun or understood subject ("X does not exist, and he ..."). "And", "but", "although" and "though" count alike, and so do possessive pronouns ("his address") | ¬E!(x) & P(x); X is looked up. A pronoun inside a reported claim or a generic stays n | e | Sherlock Holmes does not exist, and he is a detective. | NOT_EXISTS / NOT_EXISTS | yes with "and" |
 | L-48 | the same with "but" and a pronoun as the subject | as above | e | Sherlock Holmes does not exist, but he is a famous detective. | NO_CHECK_REQUIRED / NOT_EXISTS | **no**: the clause after "but" is dropped and the default mode allows the sentence |
+| L-48 | the same with "although" or "though", a possessive pronoun included | as above | e | Sherlock Holmes does not exist, although his address is well known. | NO_CHECK_REQUIRED / NOT_EXISTS | **no**: the clause after "although" is dropped and the default mode allows the sentence |
 
 A denial of existence presupposes nothing, so in default mode it is allowed without a lookup; strict
 mode looks the name up. L-11 records that the evaluation does not score a denial of existence under
@@ -151,19 +153,39 @@ every handbook confirms." is therefore refused, although Aspirin is in the corpu
 
 ## Known wrong allows
 At the 0.2.0 release the default mode allows these sentences although the conventions say that the
-denied name must be looked up. Strict mode blocks every example we tried.
+denied name must be looked up. Strict mode blocks every example in this table.
 
 | No. | Shape | Example | Default |
 |---|---|---|---|
 | L-48 | a denial of existence, then "but" and a pronoun for the denied name | Sherlock Holmes does not exist, but he is a famous detective. | NO_CHECK_REQUIRED |
+| L-48 | a denial of existence, then "although" and a pronoun for the denied name | Sherlock Holmes does not exist, although he is a famous detective. | NO_CHECK_REQUIRED |
+| L-48 | the same with "though" | Sherlock Holmes does not exist, though he is a famous detective. | NO_CHECK_REQUIRED |
 | L-45 | a denial of existence, then two named sources | Zarkonite does not exist, as Socrates and Aristotle confirm. | VERIFIED |
 | L-49 | a denial of existence, then a plural source | Zarkonite does not exist, as most handbooks confirm. | NO_CHECK_REQUIRED |
 
 In each, the first half denies that something exists and the second half presupposes it or reports the
 denial. Without the denial the name is looked up: "Zarkonite is a mineral, as Socrates and Aristotle
-confirm." is refused. Until this is fixed, use `--strict` on text that may hold such sentences.
+confirm." is refused. A fix for these shapes is planned for 0.2.1. Until then, use `--strict` on text that
+may hold such sentences.
+
+**Exception in strict mode.** After a denial of existence, "but" followed by a clause that presupposes
+nothing leaves the denied name without a lookup in strict mode as well: "Sherlock Holmes does not exist,
+but no map shows him." is allowed in both modes. For the default mode that is the reading the conventions
+give, since neither half presupposes anything. Strict mode should have looked the name up, as it does when
+"and" or "although" stands in place of "but".
 
 ## Forms not yet settled
 Sentence forms that no convention covers are not decided by the engine's builders. They are recorded
 and left for the maintainer to rule on once enough examples have been seen. Until then the engine
 fails closed on them where it can.
+
+It does not fail closed on these, which are close to the known wrong allows. After a denial of existence,
+a clause with "yet", "while" or "however" ("Sherlock Holmes does not exist, yet he is a famous
+detective."), and a source with "show" in place of "confirm" ("Zarkonite does not exist, as most handbooks
+show."), are allowed in the default mode without a lookup. Strict mode blocks both examples.
+
+## Changes from version 1.1
+- L-48 now names "although" and "though", possessive pronouns included, as the maintainer settled on
+  2 January 2027; one row added there and two under Known wrong allows.
+- The exception in strict mode and the unsettled wordings with "yet", "while", "however" and "show" are
+  stated.

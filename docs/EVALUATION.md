@@ -1,7 +1,9 @@
 # How V.E.R.A. is evaluated
 
 Version: 0.2.0, 25 December 2026. Status: signed by the maintainer on 25 December 2026; the sentence
-on the release commit, under the set from a model of another family, was added afterwards.
+on the release commit, under the set from a model of another family, was added afterwards. The section
+"Determinism across processes" and the wording of the determinism check were added on 3 January 2027
+and are not yet signed.
 
 This is the only public document that carries evaluation figures. They are internal measurements
 on test sentences written by language models, checked against a fixed list of 83 entities. They
@@ -81,7 +83,9 @@ information, not as a regression.
   named entity with a name that is in no corpus must turn the outcome into a block; a failure here
   would be a false allow. Sentences opening with "It is not", "If", "Either" or "Although", and
   questions, are left out of M1 and M2. Any violation is listed by sentence.
-- **Determinism:** every sentence is run twice; the share of sentences where the two runs agree.
+- **Determinism:** every sentence is run twice inside one process; the share of sentences where the two
+  runs agree. This cannot show a difference between two processes. That was checked separately: see
+  [Determinism across processes](#determinism-across-processes).
 
 A sentence counts in a measure only where the relevant gold outcome is scored, so denominators
 differ between measures and readings.
@@ -89,7 +93,8 @@ differ between measures and readings.
 ## Figures
 
 Every figure below was read from a named results file on 24 December 2026, except the rows for
-C012, C013 and the outside-model set, read on 25 December 2026. "Unseen, scored once" rows give
+C012, C013 and the outside-model set, read on 25 December 2026, and the section "Determinism across
+processes", measured on 1 January 2027 and read on 3 January 2027. "Unseen, scored once" rows give
 each cycle at the commit it was scored on, the only time it was unseen. "Development" rows give
 every set at commit b2e8bd4, the head of the development branch on 24 December 2026; except for
 C011, those sentences had already been used to develop fixes, so these rows are not unseen
@@ -220,7 +225,7 @@ release candidate has its own section at the end of this page.**
 | C009 (development) | Claude | b2e8bd4 | 24 Dec 2026 | 0/300 | 0/300 |
 | C010 (development) | Claude | b2e8bd4 | 24 Dec 2026 | 0/300 | 0/300 |
 
-### Determinism (both runs agree)
+### Determinism (two runs inside one process agree)
 
 | Set | Writer | Engine commit | Date | Default mode | Strict mode |
 |---|---|---|---|---|---|
@@ -249,6 +254,34 @@ release candidate has its own section at the end of this page.**
 | C008 (development) | Claude | b2e8bd4 | 24 Dec 2026 | 300/300 | 300/300 |
 | C009 (development) | Claude | b2e8bd4 | 24 Dec 2026 | 300/300 | 300/300 |
 | C010 (development) | Claude | b2e8bd4 | 24 Dec 2026 | 300/300 | 300/300 |
+
+### Determinism across processes
+The table above compares two runs inside one process. On 1 January 2027 we ran the 0.2.0 release (the
+engine code of commit 42cbde2) in separate processes and compared the whole output. Python orders a set
+of strings differently from one process to the next, and the parser builds its list of subjects from
+such a set.
+
+**Sets and writers.** 6,000 sentences, each in both modes: the template set (1,200, seeded generator with
+Claude-written templates), C000 (600, two non-Claude models), C001 to C013 (3,900, Claude) and the
+outside-model set (300, gemini-4-carbon). Only the text of the sentences was used: no label was read and
+nothing was scored, so this is not a second scoring of the outside-model set.
+
+| Over all processes compared | Sentences |
+|---|---|
+| Verdict differs | 0/6000 |
+| Loading differs | 0/6000 |
+| Order of the subjects differs, and the audit trail with it | 710/6000 |
+
+The counts are the same in each mode, and none of the 710 sentences is in the template set. Where the
+order of the subjects changed, the summary often changed too, because it lists them. For a caller this
+means that a program that acts on the verdict is not affected on these sentences, but the JSON output and
+the audit trail of two processes can differ in order, so do not compare or hash them. A fix is planned
+for 0.2.1.
+
+**Limits.** One machine, one version of Python (3.13.14 on Windows), one corpus (the 83-entity fixture),
+and the Python interface only, not the command line or the MCP server. No difference in a verdict is a
+measurement on these sentences, not a proof. Most of the sentences were written by the same model family
+that helped write the engine.
 
 ### Information only: default mode on the gate reading (false allow) and strict mode on the NTP reading (false block)
 
@@ -401,7 +434,7 @@ the gate reading.
 | Refusals on allow gold | 29/142 | 34/107 |
 | PARSE_FAILED | 0/300 | 0/300 |
 | Loading agrees with the gold label | 279/285 | 279/285 |
-| Determinism | 300/300 | 300/300 |
+| Determinism (two runs inside one process) | 300/300 | 300/300 |
 | Information: default mode on the gate reading (false allow), strict mode on the NTP reading (false block) | 23/156 | 69/142 |
 
 Every false block on this set is a REFUSAL; none is a NOT_EXISTS. The label-free checks were not

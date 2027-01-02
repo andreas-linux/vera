@@ -1,6 +1,7 @@
 # V.E.R.A. Gap Analysis
 
-Version 2.4 | 25 December 2026 | Status: signed by the maintainer on 25 December 2026
+Version 2.4 | 25 December 2026 | Status: signed by the maintainer on 25 December 2026. Row G-23 was
+corrected on 3 January 2027 (section 9); the correction is not yet signed.
 
 This document compares what V.E.R.A. does at the engine version this release is built from (the
 baseline, here the release candidate of 25 December 2026) with what 0.2.0 sets out to be (the target), and lists every gap between the two with its
@@ -105,7 +106,7 @@ yet follow. A refusal blocks; it is not a wrong verdict.
 |---|---|---|---|---|
 | G-26 | Most test sentences, their labels and the fixes come from models of one family; no label has been checked by a person | partly | a set of 300 sentences written and labelled by a model of another family was scored once at the release candidate ([EVALUATION.md](EVALUATION.md), "Outside-model set"); its conventions, the review of its labels and every fix still come from the one family | stated as a limit in [EVALUATION.md](EVALUATION.md); a person's label check is later work |
 | G-31 | The list of promised forms is not stable from one measured set to the next | open | the lists depend on which sets they are tested on; [SCOPE_0.2.0.md](SCOPE_0.2.0.md) uses every set, including the one from another model family, and promises only the forms that hold on all of them | the list is fixed by the maintainer at the release |
-| G-23 | The order of subjects is built from an unordered set in three places of the parser; determinism across processes has no test | open | `formula_parser.py` lines 1739, 1740, 2485, 2486, 2525, 2526. No difference was seen in the output of three sentences run under six hash seeds (run) | small fix with a test |
+| G-23 | The order of subjects is built from an unordered set in three places of the parser, so it can change from one process to another, and the summary and the audit trail with it; no test covers this | open | `formula_parser.py` lines 1739, 1740, 2485, 2486, 2525, 2526. A check in separate processes saw the order change; the verdict and the loading were the same in every process ([EVALUATION.md](EVALUATION.md), "Determinism across processes") | a small fix with a test, planned for 0.2.1; until then, do not compare or hash the full output of two processes |
 | G-13 | No release has been tagged | open | | the release gate |
 
 ## 5. Gaps for later versions
@@ -145,3 +146,10 @@ Version 2.2 (23 December 2026) was an internal draft, never signed. This version
 - adds G-33 to G-39, found by running the engine for the release documents;
 - marks G-29 and G-30 as declined forms rather than open gaps;
 - describes each gap by what a user sees, with an example sentence where one exists.
+
+## 9. Correction after signature (3 January 2027, not yet signed)
+
+Row G-23 said that no difference was seen between processes on three sentences. That was true of those
+sentences, but two of them have only one subject, so there was no order to change. A larger check at the
+0.2.0 release saw the order of the subjects change between processes, while the verdict and the loading
+did not. The row now says so. Nothing else in this document was changed.
